@@ -118,24 +118,24 @@ public:
 	{
 		std::string status_register = "STATUS: ";
 		DrawString(x , y , "STATUS:", olc::WHITE);
-		DrawString(x  + 64, y, "N", nes.cpu.status_register & R2A03::N ? olc::GREEN : olc::RED);
-		DrawString(x  + 80, y , "V", nes.cpu.status_register & R2A03::V ? olc::GREEN : olc::RED);
-		DrawString(x  + 96, y , "-", nes.cpu.status_register & R2A03::U ? olc::GREEN : olc::RED);
-		DrawString(x  + 112, y , "B", nes.cpu.status_register & R2A03::B ? olc::GREEN : olc::RED);
-		DrawString(x  + 128, y , "D", nes.cpu.status_register & R2A03::D ? olc::GREEN : olc::RED);
-		DrawString(x  + 144, y , "I", nes.cpu.status_register & R2A03::I ? olc::GREEN : olc::RED);
-		DrawString(x  + 160, y , "Z", nes.cpu.status_register & R2A03::Z ? olc::GREEN : olc::RED);
-		DrawString(x  + 178, y , "C", nes.cpu.status_register & R2A03::C ? olc::GREEN : olc::RED);
-		DrawString(x , y + 10, "PC: $" + hex(nes.cpu.program_counter, 4));
-		DrawString(x , y + 20, "A: $" +  hex(nes.cpu.accumulator, 2) + "  [" + std::to_string(nes.cpu.accumulator) + "]");
-		DrawString(x , y + 30, "X: $" +  hex(nes.cpu.x_register, 2) + "  [" + std::to_string(nes.cpu.x_register) + "]");
-		DrawString(x , y + 40, "Y: $" +  hex(nes.cpu.y_register, 2) + "  [" + std::to_string(nes.cpu.y_register) + "]");
-		DrawString(x , y + 50, "Stack P: $" + hex(nes.cpu.stack_pointer, 4));
+		DrawString(x  + 64, y, "N", nes.getCpu().getFlag(R2A03::N) ? olc::GREEN : olc::RED);
+		DrawString(x  + 80, y , "V", nes.getCpu().getFlag(R2A03::V) ? olc::GREEN : olc::RED);
+		DrawString(x  + 96, y , "-", nes.getCpu().getFlag(R2A03::U) ? olc::GREEN : olc::RED);
+		DrawString(x  + 112, y , "B", nes.getCpu().getFlag(R2A03::B) ? olc::GREEN : olc::RED);
+		DrawString(x  + 128, y , "D", nes.getCpu().getFlag(R2A03::D) ? olc::GREEN : olc::RED);
+		DrawString(x  + 144, y , "I", nes.getCpu().getFlag(R2A03::I) ? olc::GREEN : olc::RED);
+		DrawString(x  + 160, y , "Z", nes.getCpu().getFlag(R2A03::Z) ? olc::GREEN : olc::RED);
+		DrawString(x  + 178, y , "C", nes.getCpu().getFlag(R2A03::C) ? olc::GREEN : olc::RED);
+		DrawString(x , y + 10, "PC: $" + hex(nes.getCpu().getPC(), 4));
+		DrawString(x , y + 20, "A: $" +  hex(nes.getCpu().getA(), 2) + "  [" + std::to_string(nes.getCpu().getA()) + "]");
+		DrawString(x , y + 30, "X: $" +  hex(nes.getCpu().getX(), 2) + "  [" + std::to_string(nes.getCpu().getX()) + "]");
+		DrawString(x , y + 40, "Y: $" +  hex(nes.getCpu().getY(), 2) + "  [" + std::to_string(nes.getCpu().getY()) + "]");
+		DrawString(x , y + 50, "Stack P: $" + hex(nes.getCpu().getSP(), 4));
 	}
 
 	void DrawCode(int x, int y, int nLines)
 	{
-		auto it_a = mapAsm.find(nes.cpu.program_counter);
+		auto it_a = mapAsm.find(nes.getCpu().getPC());
 		int nLineY = (nLines >> 1) * 10 + y;
 		if (it_a != mapAsm.end())
 		{
@@ -150,7 +150,7 @@ public:
 			}
 		}
 
-		it_a = mapAsm.find(nes.cpu.program_counter);
+		it_a = mapAsm.find(nes.getCpu().getPC());
 		nLineY = (nLines >> 1) * 10 + y;
 		if (it_a != mapAsm.end())
 		{
@@ -195,20 +195,20 @@ public:
 		{
 			std::string b;
 			ss >> b;
-			nes.ram[nOffset++] = (uint8_t)std::stoul(b, nullptr, 16);
+			nes.write(nOffset++, (uint8_t)std::stoul(b, nullptr, 16));
 		}
 
 		// Set Reset Vector
-		nes.ram[0xFFFC] = 0x00;
-		nes.ram[0xFFFD] = 0x80;
+		nes.write(0xFFFC, 0x00);
+		nes.write(0xFFFD, 0x80);
 
 		// Dont forget to set IRQ and NMI vectors if you want to play with those
 				
 		// Extract dissassembly
-		mapAsm = nes.cpu.disassemble(0x0000, 0xFFFF);
+		mapAsm = nes.getCpu().disassemble(0x0000, 0xFFFF);
 
 		// Reset
-		nes.cpu.reset();
+		nes.getCpu().reset();
 		return true;
 	}
 
@@ -221,19 +221,19 @@ public:
 		{
 			do
 			{
-				nes.cpu.clock();
+				nes.getCpu().clock();
 			} 
-			while (!nes.cpu.complete());
+			while (!nes.getCpu().complete());
 		}
 
 		if (GetKey(olc::Key::R).bPressed)
-			nes.cpu.reset();
+			nes.getCpu().reset();
 
 		if (GetKey(olc::Key::I).bPressed)
-			nes.cpu.interrupt_request();
+			nes.getCpu().interrupt_request();
 
 		if (GetKey(olc::Key::N).bPressed)
-			nes.cpu.n_maskable_interrupt();
+			nes.getCpu().n_maskable_interrupt();
 
 		// Draw Ram Page 0x00		
 		DrawRam(2, 2, 0x0000, 16, 16);

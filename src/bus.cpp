@@ -2,9 +2,9 @@
 
 Bus::Bus()
 {
-    for (auto &i : ram) i = 0x00; // Limpa o "lixo"
+    ram.fill(0x00); // Limpa o "lixo"
 
-    cpu.ConnectBus(this); // Conecta CPU no barramento
+    cpu.connectBus(this); // Conecta CPU no barramento
 }
 
 Bus::~Bus()
@@ -12,16 +12,14 @@ Bus::~Bus()
 
 }
 
+// Os 64 KB da RAM cobrem todo o espaço de endereçamento de 16 bits,
+// então qualquer endereço é válido por enquanto
 void Bus::write(uint16_t addr, uint8_t data)
 {
-    if (addr >= 0x0000 && addr <= 0xFFFF)
-        ram [addr] = data;
+    ram[addr] = data;
 }
 
-uint8_t Bus::read(uint16_t addr, bool bReadOnly)
+uint8_t Bus::read(uint16_t addr, bool /* bReadOnly */) const
 {
-    if (addr >= 0x0000 && addr <= 0xFFFF)
-        return ram[addr];
-
-    return 0x00;    
+    return ram[addr];
 }

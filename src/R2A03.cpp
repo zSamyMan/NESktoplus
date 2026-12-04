@@ -90,7 +90,7 @@ void R2A03::clock()
 {
     if (cycles == 0)
     {
-        opcode = fetchByte();
+        uint8_t opcode = fetchByte();
 
         // Desvios podem somar ciclos durante a execução (addCycles), por isso
         // o custo devolvido é acumulado em vez de atribuído
@@ -148,7 +148,7 @@ uint16_t R2A03::readVector(uint16_t vector)
     return (high_byte << 8) | low_byte;
 }
 
-bool R2A03::complete()
+bool R2A03::complete() const
 {
     return cycles == 0;
 }
