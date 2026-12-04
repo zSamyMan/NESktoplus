@@ -106,7 +106,7 @@ public:
 			std::string sOffset = "$" + hex(nAddr, 4) + ":";
 			for (int col = 0; col < nColumns; col++)
 			{
-				sOffset += " " + hex(nes.read(nAddr, true), 2);
+				sOffset += " " + hex(nes.cpuRead(nAddr, true), 2);
 				nAddr += 1;
 			}
 			DrawString(nRamX, nRamY, sOffset);
@@ -195,12 +195,12 @@ public:
 		{
 			std::string b;
 			ss >> b;
-			nes.write(nOffset++, (uint8_t)std::stoul(b, nullptr, 16));
+			nes.cpuWrite(nOffset++, (uint8_t)std::stoul(b, nullptr, 16));
 		}
 
 		// Set Reset Vector
-		nes.write(0xFFFC, 0x00);
-		nes.write(0xFFFD, 0x80);
+		nes.cpuWrite(0xFFFC, 0x00);
+		nes.cpuWrite(0xFFFD, 0x80);
 
 		// Dont forget to set IRQ and NMI vectors if you want to play with those
 				

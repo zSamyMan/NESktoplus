@@ -1,7 +1,9 @@
 #pragma once
 #include <cstdint>
 #include <array>
+#include <memory>
 #include "R2A03.h"
+#include "R2C02.h"
 
 class Bus
 {
@@ -13,12 +15,20 @@ class Bus
         R2A03&       getCpu()       { return cpu; }
         const R2A03& getCpu() const { return cpu; }
 
+        R2C02&       getPpu()       { return ppu; }
+        const R2C02& getPpu() const { return ppu; }
+
     public: // Leitura e escrita
-        void    write(uint16_t addr, uint8_t data);
-        uint8_t read(uint16_t addr, bool bReadOnly = false) const;
+        void    cpuWrite(uint16_t addr, uint8_t data);
+        uint8_t cpuRead(uint16_t addr, bool bReadOnly = false) const;
+
+    public: // Cartucho
+        void insertCartridge(const std::shared_ptr<CartridgePort>& cartridge);
 
     private:
         R2A03 cpu;
+        R2C02 ppu;
 
-        std::array<uint8_t, 64 * 1024> ram; // Mock da RAM
+        std::array<uint8_t, 2048> cpuRam; // 2KB de RAM do CPU
+        std::shared_ptr<CartridgePort> cart;
 };

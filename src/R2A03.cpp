@@ -39,12 +39,12 @@ R2A03::~R2A03()
 
 uint8_t R2A03::read(uint16_t addr)
 {
-    return bus->read(addr, false);
+    return bus->cpuRead(addr, false);
 }
 
 void R2A03::write(uint16_t addr, uint8_t data)
 {
-    bus->write(addr, data);
+    bus->cpuWrite(addr, data);
 }
 
 uint8_t R2A03::fetchByte()
@@ -172,13 +172,13 @@ std::map<uint16_t, std::string> R2A03::disassemble(uint16_t nStart, uint16_t nSt
         line_addr = addr;
         std::string sInst = "$" + hex(addr, 4) + ": "; // Mostra endereço da instrução
 
-        uint8_t opcode = bus->read(addr, true); addr++; // Mostra o mnemônico da instrução
+        uint8_t opcode = bus->cpuRead(addr, true); addr++; // Mostra o mnemônico da instrução
         const AddressingMode& mode = lookup[opcode].addressingMode();
 
         // Lê os bytes de operando (little endian); quantos são é o modo quem diz
         uint16_t operand_bytes = 0x0000;
         for (uint8_t i = 0; i < mode.operandSize(); i++, addr++)
-            operand_bytes |= (uint16_t)bus->read(addr, true) << (8 * i);
+            operand_bytes |= (uint16_t)bus->cpuRead(addr, true) << (8 * i);
 
         sInst += lookup[opcode].name() + " " + mode.format(operand_bytes, addr) + " {" + mode.name() + "}";
 

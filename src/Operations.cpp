@@ -256,8 +256,8 @@ bool PullStatus::execute(CpuContext& cpu, Operand&) const
 
 bool NoOperation::execute(CpuContext&, Operand&) const
 {
-    // Aceita o ciclo extra: os NOPs ilegais com modo absoluto indexado pagam
-    // o cruzamento de página; nos demais modos ele nunca ocorre.
+    // Aceita o ciclo extra: NOPs ilegais com modo absoluto indexado pagam
+    // o cruzamento de página, não ocorre nos outros modos
     return true;
 }
 
