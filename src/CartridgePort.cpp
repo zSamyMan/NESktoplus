@@ -98,10 +98,7 @@ CartridgePort::~CartridgePort()
 
 }
 
-// ---------------------------------------------------------------------------
-// Comunicação com os barramentos: o mapper traduz o endereço e o cartucho
-// acessa a memória correspondente
-// ---------------------------------------------------------------------------
+// Comunicação com os barramentos
 
 bool CartridgePort::cpuRead(uint16_t addr, uint8_t& data) const
 {

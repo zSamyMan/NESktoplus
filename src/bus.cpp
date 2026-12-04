@@ -36,7 +36,7 @@ void Bus::cpuWrite(uint16_t addr, uint8_t data)
     }
 }
 
-uint8_t Bus::cpuRead(uint16_t addr, bool bReadOnly) const
+uint8_t Bus::cpuRead(uint16_t addr, bool bReadOnly)
 {
     uint8_t data = 0x00;
 
@@ -60,4 +60,26 @@ void Bus::insertCartridge(const std::shared_ptr<CartridgePort>& cartridge)
 {
     this->cart = cartridge;
     ppu.connectCartridge(cartridge);
+}
+
+void Bus::reset()
+{
+    cpu.reset();
+    ppu.reset();
+    systemClockCounter = 0;
+}
+
+// A PPU roda 3 vezes mais rápido que a CPU no NES (NTSC)
+void Bus::clock()
+{
+    ppu.clock();
+
+    if (systemClockCounter % 3 == 0)
+        cpu.clock();
+
+    // O início do vblank pode pedir uma NMI à CPU
+    if (ppu.pollNmi())
+        cpu.n_maskable_interrupt();
+
+    systemClockCounter++;
 }

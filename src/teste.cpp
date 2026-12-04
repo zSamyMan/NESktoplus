@@ -72,23 +72,35 @@
 */
 
 #include <iostream>
-#include <sstream>
+#include <memory>
+#include <string>
 
 #include "bus.h"
 #include "R2A03.h"
+#include "CartridgePort.h"
 
 #define OLC_PGE_APPLICATION
 #include "olcPixelGameEngine.h"
 
-
-
+// Janela de depuração: tela do NES à esquerda (2x), estado da CPU, código
+// desmontado, paletas e pattern tables à direita.
 class Demo_R2A03 : public olc::PixelGameEngine
 {
 public:
-	Demo_R2A03() { sAppName = "Nesktop Demo"; }
+	explicit Demo_R2A03(std::shared_ptr<CartridgePort> cartridge)
+		: cart(std::move(cartridge))
+	{
+		sAppName = "Nesktop Demo";
+	}
 
+private:
 	Bus nes;
+	std::shared_ptr<CartridgePort> cart;
 	std::map<uint16_t, std::string> mapAsm;
+
+	bool  bEmulationRun = false;
+	float fResidualTime = 0.0f;
+	uint8_t nSelectedPalette = 0x00;
 
 	std::string hex(uint32_t n, uint8_t d)
 	{
@@ -98,39 +110,31 @@ public:
 		return s;
 	};
 
-	void DrawRam(int x, int y, uint16_t nAddr, int nRows, int nColumns)
-	{
-		int nRamX = x, nRamY = y;
-		for (int row = 0; row < nRows; row++)
-		{
-			std::string sOffset = "$" + hex(nAddr, 4) + ":";
-			for (int col = 0; col < nColumns; col++)
-			{
-				sOffset += " " + hex(nes.cpuRead(nAddr, true), 2);
-				nAddr += 1;
-			}
-			DrawString(nRamX, nRamY, sOffset);
-			nRamY += 10;
-		}
-	}
-
 	void DrawCpu(int x, int y)
 	{
-		std::string status_register = "STATUS: ";
+		const R2A03& cpu = nes.getCpu();
 		DrawString(x , y , "STATUS:", olc::WHITE);
-		DrawString(x  + 64, y, "N", nes.getCpu().getFlag(R2A03::N) ? olc::GREEN : olc::RED);
-		DrawString(x  + 80, y , "V", nes.getCpu().getFlag(R2A03::V) ? olc::GREEN : olc::RED);
-		DrawString(x  + 96, y , "-", nes.getCpu().getFlag(R2A03::U) ? olc::GREEN : olc::RED);
-		DrawString(x  + 112, y , "B", nes.getCpu().getFlag(R2A03::B) ? olc::GREEN : olc::RED);
-		DrawString(x  + 128, y , "D", nes.getCpu().getFlag(R2A03::D) ? olc::GREEN : olc::RED);
-		DrawString(x  + 144, y , "I", nes.getCpu().getFlag(R2A03::I) ? olc::GREEN : olc::RED);
-		DrawString(x  + 160, y , "Z", nes.getCpu().getFlag(R2A03::Z) ? olc::GREEN : olc::RED);
-		DrawString(x  + 178, y , "C", nes.getCpu().getFlag(R2A03::C) ? olc::GREEN : olc::RED);
-		DrawString(x , y + 10, "PC: $" + hex(nes.getCpu().getPC(), 4));
-		DrawString(x , y + 20, "A: $" +  hex(nes.getCpu().getA(), 2) + "  [" + std::to_string(nes.getCpu().getA()) + "]");
-		DrawString(x , y + 30, "X: $" +  hex(nes.getCpu().getX(), 2) + "  [" + std::to_string(nes.getCpu().getX()) + "]");
-		DrawString(x , y + 40, "Y: $" +  hex(nes.getCpu().getY(), 2) + "  [" + std::to_string(nes.getCpu().getY()) + "]");
-		DrawString(x , y + 50, "Stack P: $" + hex(nes.getCpu().getSP(), 4));
+		DrawString(x  + 64, y, "N", cpu.getFlag(R2A03::N) ? olc::GREEN : olc::RED);
+		DrawString(x  + 80, y , "V", cpu.getFlag(R2A03::V) ? olc::GREEN : olc::RED);
+		DrawString(x  + 96, y , "-", cpu.getFlag(R2A03::U) ? olc::GREEN : olc::RED);
+		DrawString(x  + 112, y , "B", cpu.getFlag(R2A03::B) ? olc::GREEN : olc::RED);
+		DrawString(x  + 128, y , "D", cpu.getFlag(R2A03::D) ? olc::GREEN : olc::RED);
+		DrawString(x  + 144, y , "I", cpu.getFlag(R2A03::I) ? olc::GREEN : olc::RED);
+		DrawString(x  + 160, y , "Z", cpu.getFlag(R2A03::Z) ? olc::GREEN : olc::RED);
+		DrawString(x  + 178, y , "C", cpu.getFlag(R2A03::C) ? olc::GREEN : olc::RED);
+		DrawString(x , y + 10, "PC: $" + hex(cpu.getPC(), 4));
+		DrawString(x , y + 20, "A: $" +  hex(cpu.getA(), 2) + "  [" + std::to_string(cpu.getA()) + "]");
+		DrawString(x , y + 30, "X: $" +  hex(cpu.getX(), 2) + "  [" + std::to_string(cpu.getX()) + "]");
+		DrawString(x , y + 40, "Y: $" +  hex(cpu.getY(), 2) + "  [" + std::to_string(cpu.getY()) + "]");
+		DrawString(x , y + 50, "Stack P: $" + hex(cpu.getSP(), 4));
+	}
+
+	void DrawPpu(int x, int y)
+	{
+		const R2C02& ppu = nes.getPpu();
+		DrawString(x, y,      "PPU  scanline " + std::to_string(ppu.getScanline()) + "  ciclo " + std::to_string(ppu.getCycle()));
+		DrawString(x, y + 10, "CTRL $" + hex(ppu.getControl(), 2) + "  MASK $" + hex(ppu.getMask(), 2) +
+		                      "  STAT $" + hex(ppu.getStatus(), 2));
 	}
 
 	void DrawCode(int x, int y, int nLines)
@@ -165,97 +169,106 @@ public:
 		}
 	}
 
-	bool OnUserCreate()
+	// As 8 paletas (4 cores cada), com a selecionada destacada
+	void DrawPalettes(int x, int y)
 	{
-		// Load Program (assembled at https://www.masswerk.at/6502/assembler.html)
-		/*
-			*=$8000
-			LDX #10
-			STX $0000
-			LDX #3
-			STX $0001
-			LDY $0000
-			LDA #0
-			CLC
-			loop
-			ADC $0001
-			DEY
-			BNE loop
-			STA $0002
-			NOP
-			NOP
-			NOP
-		*/
-		
-		// Convert hex string into bytes for RAM
-		std::stringstream ss;
-		ss << "A2 0A 8E 00 00 A2 03 8E 01 00 AC 00 00 A9 00 18 6D 01 00 88 D0 FA 8D 02 00 EA EA EA";
-		uint16_t nOffset = 0x8000;
-		while (!ss.eof())
-		{
-			std::string b;
-			ss >> b;
-			nes.cpuWrite(nOffset++, (uint8_t)std::stoul(b, nullptr, 16));
-		}
+		const int nSwatchSize = 6;
+		for (int p = 0; p < 8; p++)
+			for (int s = 0; s < 4; s++)
+				FillRect(x + p * (nSwatchSize * 5) + s * nSwatchSize, y,
+				         nSwatchSize, nSwatchSize, nes.getPpu().getColourFromPaletteRam(p, s));
 
-		// Set Reset Vector
-		nes.cpuWrite(0xFFFC, 0x00);
-		nes.cpuWrite(0xFFFD, 0x80);
+		DrawRect(x + nSelectedPalette * (nSwatchSize * 5) - 1, y - 1, (nSwatchSize * 4), nSwatchSize, olc::WHITE);
+	}
 
-		// Dont forget to set IRQ and NMI vectors if you want to play with those
-				
-		// Extract dissassembly
+	// O PGE recebe Sprite* não-const, mas DrawSprite só lê o sprite:
+	// o cast fica concentrado aqui para que a PPU possa expor referências const
+	void DrawReadOnlySprite(int x, int y, const olc::Sprite& sprite, uint32_t scale = 1)
+	{
+		DrawSprite(x, y, const_cast<olc::Sprite*>(&sprite), scale);
+	}
+
+	// Executa até a PPU terminar um quadro
+	void RunFrame()
+	{
+		do { nes.clock(); } while (!nes.getPpu().isFrameComplete());
+		nes.getPpu().setFrameComplete(false);
+	}
+
+	// Executa até a CPU terminar a instrução atual e começar a próxima
+	void StepInstruction()
+	{
+		do { nes.clock(); } while (!nes.getCpu().complete());
+		do { nes.clock(); } while (nes.getCpu().complete());
+	}
+
+public:
+	bool OnUserCreate() override
+	{
+		nes.insertCartridge(cart);
 		mapAsm = nes.getCpu().disassemble(0x0000, 0xFFFF);
-
-		// Reset
-		nes.getCpu().reset();
+		nes.reset();
 		return true;
 	}
 
-	bool OnUserUpdate(float fElapsedTime)
+	bool OnUserUpdate(float fElapsedTime) override
 	{
 		Clear(olc::DARK_BLUE);
 
+		if (GetKey(olc::Key::SPACE).bPressed) bEmulationRun = !bEmulationRun;
+		if (GetKey(olc::Key::R).bPressed)     nes.reset();
+		if (GetKey(olc::Key::P).bPressed)     nSelectedPalette = (nSelectedPalette + 1) & 0x07;
 
-		if (GetKey(olc::Key::SPACE).bPressed)
+		if (bEmulationRun)
 		{
-			do
+			// Mantém ~60 quadros por segundo, independente da taxa da janela
+			if (fResidualTime > 0.0f)
+				fResidualTime -= fElapsedTime;
+			else
 			{
-				nes.getCpu().clock();
-			} 
-			while (!nes.getCpu().complete());
+				fResidualTime += (1.0f / 60.0f) - fElapsedTime;
+				RunFrame();
+			}
+		}
+		else
+		{
+			if (GetKey(olc::Key::C).bPressed) StepInstruction();
+			if (GetKey(olc::Key::F).bPressed) RunFrame();
 		}
 
-		if (GetKey(olc::Key::R).bPressed)
-			nes.getCpu().reset();
+		DrawCpu(516, 2);
+		DrawPpu(516, 62);
+		DrawCode(516, 82, 24);
 
-		if (GetKey(olc::Key::I).bPressed)
-			nes.getCpu().interrupt_request();
+		DrawPalettes(516, 338);
+		DrawReadOnlySprite(516, 348, nes.getPpu().getPatternTable(0, nSelectedPalette));
+		DrawReadOnlySprite(648, 348, nes.getPpu().getPatternTable(1, nSelectedPalette));
 
-		if (GetKey(olc::Key::N).bPressed)
-			nes.getCpu().n_maskable_interrupt();
+		DrawReadOnlySprite(0, 0, nes.getPpu().getScreen(), 2);
 
-		// Draw Ram Page 0x00		
-		DrawRam(2, 2, 0x0000, 16, 16);
-		DrawRam(2, 182, 0x8000, 16, 16);
-		DrawCpu(448, 2);
-		DrawCode(448, 72, 26);
-
-
-		DrawString(10, 370, "SPACE = Step Instruction    R = RESET    I = IRQ    N = NMI");
-
+		DrawString(516, 330 - 8, bEmulationRun ? "RODANDO" : "PAUSADO", bEmulationRun ? olc::GREEN : olc::YELLOW);
 		return true;
 	}
 };
 
-
-
-
-
-int main()
+int main(int argc, char** argv)
 {
-	Demo_R2A03 demo;
-	demo.Construct(680, 480, 2, 2);
-	demo.Start();
+	std::string sRomPath = (argc > 1) ? argv[1] : "roms/teste.nes";
+
+	auto cart = std::make_shared<CartridgePort>(sRomPath);
+	if (!cart->isValid())
+	{
+		std::cerr << "Nao foi possivel carregar '" << sRomPath << "'.\n"
+		          << "Verifique se o arquivo existe, se e um .nes valido e se o mapper e suportado"
+		          << " (mapper do arquivo: " << cart->mapperId() << ").\n";
+		return 1;
+	}
+
+	std::cout << "Controles: ESPACO = rodar/pausar   C = passo (instrucao)   F = passo (quadro)"
+	             "   R = reset   P = trocar paleta\n";
+
+	Demo_R2A03 demo(cart);
+	if (demo.Construct(780, 480, 2, 2))
+		demo.Start();
 	return 0;
 }

@@ -20,10 +20,15 @@ class Bus
 
     public: // Leitura e escrita
         void    cpuWrite(uint16_t addr, uint8_t data);
-        uint8_t cpuRead(uint16_t addr, bool bReadOnly = false) const;
+        uint8_t cpuRead(uint16_t addr, bool bReadOnly = false);
 
     public: // Cartucho
         void insertCartridge(const std::shared_ptr<CartridgePort>& cartridge);
+
+    public: // Controle do sistema
+        void     reset();
+        void     clock();       // Um ciclo da PPU (a CPU anda a cada 3)
+        uint32_t getSystemClockCounter() const { return systemClockCounter; }
 
     private:
         R2A03 cpu;
@@ -31,4 +36,6 @@ class Bus
 
         std::array<uint8_t, 2048> cpuRam; // 2KB de RAM do CPU
         std::shared_ptr<CartridgePort> cart;
+
+        uint32_t systemClockCounter = 0;
 };
