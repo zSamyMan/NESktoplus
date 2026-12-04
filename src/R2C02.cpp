@@ -37,45 +37,84 @@ void R2C02::connectCartridge(const std::shared_ptr<CartridgePort>& cartridge)
 void R2C02::reset()
 {
     control = mask = status = 0x00;
-    vram_addr = 0x0000;
-    address_latch = false;
     data_buffer = 0x00;
-    scroll_x = scroll_y = 0x00;
+    vramAddress.setValue(0x0000);
+    tempAddress.setValue(0x0000);
+    fineX = 0x00;
+    address_latch = false;
+    background.reset();
     nmi = false;
     scanline = 0;
     cycle = 0;
     frame_complete = false;
+    odd_frame = false;
 }
 
 // ---------------------------------------------------------------------------
 // Temporização: 341 ciclos por scanline, 262 scanlines por quadro
-//   -1        pré-render (limpa o vblank)
+//   -1        pré-render
 //   0..239    linhas visíveis
 //   240       pós-render
-//   241..260  vblank (a CPU pode acessar a VRAM livremente)
+//   241..260  vblank
 // ---------------------------------------------------------------------------
 
 void R2C02::clock()
 {
+    if (scanline >= -1 && scanline < 240)
+        renderingCycle();
+
     if (scanline == 241 && cycle == 1)
     {
-        // O quadro terminou: desenha o background e entra em vblank.
-        // (Simplificação: o desenho é feito de uma vez, não pixel a pixel.)
-        if (mask & MASK_SHOW_BG)
-            renderNameTable(0x2000 + (control & CTRL_NAMETABLE) * 0x0400, sprScreen);
-        else
-            for (int y = 0; y < sprScreen.height; y++)
-                for (int x = 0; x < sprScreen.width; x++)
-                    sprScreen.SetPixel(x, y, getColourFromPaletteRam(0, 0));
-
         status |= STATUS_VBLANK;
         if (control & CTRL_NMI_ENABLE)
             nmi = true;
     }
 
+    if (scanline >= 0 && scanline < 240 && cycle >= 1 && cycle <= 256)
+        sprScreen.SetPixel(cycle - 1, scanline, composePixel(cycle - 1));
+
+    advance();
+}
+
+// Buscas de tiles e atualização do scroll nas linhas -1..239
+void R2C02::renderingCycle()
+{
+    // Quadros ímpares pulam o ciclo 0 da linha 0
+    if (scanline == 0 && cycle == 0 && odd_frame && renderingEnabled())
+        cycle = 1;
+
     if (scanline == -1 && cycle == 1)
         status &= ~(STATUS_VBLANK | STATUS_SPRITE_ZERO_HIT | STATUS_SPRITE_OVERFLOW);
 
+    if (!renderingEnabled())
+        return;
+
+    // Ciclos 2-257: tiles da linha atual; 321-337: dois primeiros da próxima
+    if ((cycle >= 2 && cycle < 258) || (cycle >= 321 && cycle < 338))
+    {
+        background.shift();
+
+        uint8_t phase = (cycle - 1) % 8;
+        background.fetch(phase, vramAddress, backgroundPatternBase());
+        if (phase == 7)
+            vramAddress.incrementCoarseX();
+    }
+
+    if (cycle == 256)
+        vramAddress.incrementY();
+
+    if (cycle == 257)
+    {
+        background.reloadShifters();
+        vramAddress.copyHorizontal(tempAddress);
+    }
+
+    if (scanline == -1 && cycle >= 280 && cycle < 305)
+        vramAddress.copyVertical(tempAddress);
+}
+
+void R2C02::advance()
+{
     cycle++;
     if (cycle >= 341)
     {
@@ -85,8 +124,36 @@ void R2C02::clock()
         {
             scanline = -1;
             frame_complete = true;
+            odd_frame = !odd_frame;
         }
     }
+}
+
+olc::Pixel R2C02::composePixel(uint16_t x) const
+{
+    bool showBackground = (mask & MASK_SHOW_BG) && (x >= 8 || (mask & MASK_SHOW_BG_LEFT));
+
+    LayerPixel bg;
+    if (showBackground)
+        bg = background.output(fineX);
+
+    // Pixel transparente mostra a cor de fundo ($3F00)
+    return getColourFromPaletteRam(bg.isOpaque() ? bg.palette : 0, bg.pixel);
+}
+
+bool R2C02::renderingEnabled() const
+{
+    return mask & (MASK_SHOW_BG | MASK_SHOW_SPRITES);
+}
+
+uint16_t R2C02::backgroundPatternBase() const
+{
+    return (control & CTRL_BG_PATTERN) ? 0x1000 : 0x0000;
+}
+
+uint8_t R2C02::vramIncrement() const
+{
+    return (control & CTRL_INCREMENT_32) ? 32 : 1;
 }
 
 bool R2C02::pollNmi()
@@ -98,7 +165,7 @@ bool R2C02::pollNmi()
 
 // ---------------------------------------------------------------------------
 // Barramento da CPU: os 8 registradores da PPU, espelhados em $2000-$3FFF.
-// O Bus já entrega o endereço reduzido a 0..7.
+// O Bus entrega o endereço reduzido a 0..7.
 // Com bReadOnly (disassembler, depuração) a leitura não altera o estado.
 // ---------------------------------------------------------------------------
 
@@ -108,11 +175,8 @@ uint8_t R2C02::cpuRead(uint16_t addr, bool bReadOnly)
 
     switch (addr)
     {
-        case 0x0000: break; // Control  (PPUCTRL)   - somente escrita
-        case 0x0001: break; // Mask     (PPUMASK)   - somente escrita
-
-        case 0x0002:        // Status   (PPUSTATUS)
-            // Os 5 bits baixos não existem: devolvem o que estava no barramento
+        case 0x0002:        // PPUSTATUS
+            // Os 5 bits baixos não existem: repetem o último dado do barramento
             data = (status & 0xE0) | (data_buffer & 0x1F);
             if (!bReadOnly)
             {
@@ -121,24 +185,22 @@ uint8_t R2C02::cpuRead(uint16_t addr, bool bReadOnly)
             }
             break;
 
-        case 0x0003: break; // OAM Address          - somente escrita
-        case 0x0004: break; // OAM Data             - sprites ainda não implementados
-        case 0x0005: break; // Scroll   (PPUSCROLL) - somente escrita
-        case 0x0006: break; // Address  (PPUADDR)   - somente escrita
+        case 0x0004: break; // OAMDATA - sprites ainda não implementados
 
-        case 0x0007:        // Data     (PPUDATA)
+        case 0x0007:        // PPUDATA
             if (bReadOnly)
                 return data_buffer;
 
-            // A leitura devolve o valor buscado no acesso anterior...
+            // Devolve o valor buscado no acesso anterior, exceto na paleta
             data = data_buffer;
-            data_buffer = ppuRead(vram_addr);
-            // ...exceto na paleta, que responde imediatamente
-            if (vram_addr >= 0x3F00)
+            data_buffer = ppuRead(vramAddress.value());
+            if (vramAddress.value() >= 0x3F00)
                 data = data_buffer;
 
-            vram_addr += (control & CTRL_INCREMENT_32) ? 32 : 1;
+            vramAddress.increment(vramIncrement());
             break;
+
+        default: break;     // Registradores somente escrita
     }
 
     return data;
@@ -148,30 +210,50 @@ void R2C02::cpuWrite(uint16_t addr, uint8_t data)
 {
     switch (addr)
     {
-        case 0x0000: control = data; break; // Control
-        case 0x0001: mask    = data; break; // Mask
-        case 0x0002: break;                 // Status (somente leitura)
-        case 0x0003: break;                 // OAM Address - sprites ainda não implementados
-        case 0x0004: break;                 // OAM Data
-
-        case 0x0005:                        // Scroll: X na 1ª escrita, Y na 2ª
-            if (!address_latch) scroll_x = data;
-            else                scroll_y = data;
-            address_latch = !address_latch;
+        case 0x0000:        // PPUCTRL
+            control = data;
+            tempAddress.setNametableX(data & 0x01);
+            tempAddress.setNametableY((data >> 1) & 0x01);
             break;
 
-        case 0x0006:                        // Address: byte alto na 1ª escrita, baixo na 2ª
+        case 0x0001:        // PPUMASK
+            mask = data;
+            break;
+
+        case 0x0003: break; // OAMADDR - sprites ainda não implementados
+        case 0x0004: break; // OAMDATA
+
+        case 0x0005:        // PPUSCROLL: X na 1ª escrita, Y na 2ª
             if (!address_latch)
-                vram_addr = (vram_addr & 0x00FF) | (uint16_t(data & 0x3F) << 8);
+            {
+                fineX = data & 0x07;
+                tempAddress.setCoarseX(data >> 3);
+            }
             else
-                vram_addr = (vram_addr & 0xFF00) | data;
+            {
+                tempAddress.setFineY(data & 0x07);
+                tempAddress.setCoarseY(data >> 3);
+            }
             address_latch = !address_latch;
             break;
 
-        case 0x0007:                        // Data
-            ppuWrite(vram_addr, data);
-            vram_addr += (control & CTRL_INCREMENT_32) ? 32 : 1;
+        case 0x0006:        // PPUADDR: byte alto na 1ª escrita, baixo na 2ª
+            if (!address_latch)
+                tempAddress.setValue((tempAddress.value() & 0x00FF) | (uint16_t(data & 0x3F) << 8));
+            else
+            {
+                tempAddress.setValue((tempAddress.value() & 0xFF00) | data);
+                vramAddress = tempAddress;
+            }
+            address_latch = !address_latch;
             break;
+
+        case 0x0007:        // PPUDATA
+            ppuWrite(vramAddress.value(), data);
+            vramAddress.increment(vramIncrement());
+            break;
+
+        default: break;     // PPUSTATUS é somente leitura
     }
 }
 
@@ -182,7 +264,7 @@ void R2C02::cpuWrite(uint16_t addr, uint8_t data)
 //   $3F00-$3FFF  paleta         -> 32 bytes internos, espelhados
 // ---------------------------------------------------------------------------
 
-uint8_t R2C02::ppuRead(uint16_t addr, bool /* bReadOnly */) const
+uint8_t R2C02::ppuRead(uint16_t addr) const
 {
     uint8_t data = 0x00;
     addr &= 0x3FFF;
@@ -266,12 +348,9 @@ const olc::Sprite& R2C02::getPatternTable(uint8_t i, uint8_t palette)
             {
                 uint8_t low  = ppuRead(offset + row);
                 uint8_t high = ppuRead(offset + row + 8);
-                for (uint16_t col = 0; col < 8; col++)
-                {
-                    uint8_t pixel = (((high >> (7 - col)) & 0x01) << 1) | ((low >> (7 - col)) & 0x01);
+                for (uint8_t col = 0; col < 8; col++)
                     sprPatternTable[i].SetPixel(tileX * 8 + col, tileY * 8 + row,
-                                                getColourFromPaletteRam(palette, pixel));
-                }
+                                                getColourFromPaletteRam(palette, tilePixel(low, high, col)));
             }
         }
 
@@ -292,7 +371,7 @@ const olc::Sprite& R2C02::getNameTable(uint8_t i)
 // Cada byte de atributo escolhe a paleta de 4 blocos de 2x2 tiles.
 void R2C02::renderNameTable(uint16_t baseAddress, olc::Sprite& target) const
 {
-    uint16_t pattern_base = (control & CTRL_BG_PATTERN) ? 0x1000 : 0x0000;
+    uint16_t pattern_base = backgroundPatternBase();
 
     for (uint16_t tileY = 0; tileY < 30; tileY++)
         for (uint16_t tileX = 0; tileX < 32; tileX++)
@@ -306,13 +385,18 @@ void R2C02::renderNameTable(uint16_t baseAddress, olc::Sprite& target) const
             {
                 uint8_t low  = ppuRead(pattern_base + tile * 16 + row);
                 uint8_t high = ppuRead(pattern_base + tile * 16 + row + 8);
-                for (uint16_t col = 0; col < 8; col++)
+                for (uint8_t col = 0; col < 8; col++)
                 {
-                    uint8_t pixel = (((high >> (7 - col)) & 0x01) << 1) | ((low >> (7 - col)) & 0x01);
-                    // O pixel 0 de qualquer paleta é a cor de fundo ($3F00)
+                    uint8_t pixel = tilePixel(low, high, col);
                     target.SetPixel(tileX * 8 + col, tileY * 8 + row,
                                     getColourFromPaletteRam(pixel ? palette : 0, pixel));
                 }
             }
         }
+}
+
+// Pixel (0-3) de uma coluna de tile: bit 0 do plano baixo, bit 1 do plano alto
+uint8_t R2C02::tilePixel(uint8_t low, uint8_t high, uint8_t column)
+{
+    return (((high >> (7 - column)) & 0x01) << 1) | ((low >> (7 - column)) & 0x01);
 }

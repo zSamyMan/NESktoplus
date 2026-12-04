@@ -3,11 +3,16 @@
 #include <memory>
 
 #include "olcPixelGameEngine.h"
+#include "PpuMemoryAbstract.h"
+#include "VramAddress.h"
+#include "BackgroundLayer.h"
 
 class Bus;
 class CartridgePort;
 
-class R2C02
+// Implementa PpuMemory de forma privada: só as camadas de renderização,
+// que recebem um PpuMemory&, leem o barramento da PPU por essa interface.
+class R2C02 : public PpuMemory
 {
     // Só o barramento conecta a PPU, acessa seus registradores e a faz avançar
     friend class Bus;
@@ -29,7 +34,9 @@ class R2C02
         uint8_t  getControl() const       { return control; }
         uint8_t  getMask() const          { return mask; }
         uint8_t  getStatus() const        { return status; }
-        uint16_t getVramAddress() const   { return vram_addr; }
+        uint16_t getVramAddress() const   { return vramAddress.value(); }
+        uint16_t getTempAddress() const   { return tempAddress.value(); }
+        uint8_t  getFineX() const         { return fineX; }
 
         bool isFrameComplete() const          { return frame_complete; }
         void setFrameComplete(bool complete)  { frame_complete = complete; }
@@ -49,15 +56,25 @@ class R2C02
         void    cpuWrite(uint16_t addr, uint8_t data);
 
         // Comunicação com o barramento da PPU ($0000-$3FFF)
-        uint8_t ppuRead(uint16_t addr, bool bReadOnly = false) const;
+        uint8_t ppuRead(uint16_t addr) const override;
         void    ppuWrite(uint16_t addr, uint8_t data);
+
+        // Etapas de um ciclo
+        void renderingCycle();
+        void advance();
+        olc::Pixel composePixel(uint16_t x) const;
+
+        bool     renderingEnabled() const;
+        uint16_t backgroundPatternBase() const;
+        uint8_t  vramIncrement() const;
 
         // Tradução de endereços internos da PPU
         uint8_t  nameTableIndex(uint16_t addr) const;
         uint16_t paletteIndex(uint16_t addr) const;
 
-        // Desenha uma nametable inteira (sem scroll) em um sprite
+        // Depuração: desenha uma nametable inteira (sem scroll) em um sprite
         void renderNameTable(uint16_t baseAddress, olc::Sprite& target) const;
+        static uint8_t tilePixel(uint8_t low, uint8_t high, uint8_t column);
 
     private:
         // Bits dos registradores
@@ -70,7 +87,9 @@ class R2C02
         };
         enum MaskBits : uint8_t
         {
+            MASK_SHOW_BG_LEFT   = 0x02,  // Background nos 8 pixels da esquerda
             MASK_SHOW_BG        = 0x08,
+            MASK_SHOW_SPRITES   = 0x10,
         };
         enum StatusBits : uint8_t
         {
@@ -90,11 +109,15 @@ class R2C02
         uint8_t  control = 0x00;     // $2000
         uint8_t  mask    = 0x00;     // $2001
         uint8_t  status  = 0x00;     // $2002
-        uint16_t vram_addr   = 0x0000;  // Endereço montado por $2006
-        bool     address_latch = false; // Alterna entre byte alto e baixo em $2005/$2006
-        uint8_t  data_buffer = 0x00;    // Leituras de $2007 chegam com um acesso de atraso
-        uint8_t  scroll_x = 0x00;
-        uint8_t  scroll_y = 0x00;
+        uint8_t  data_buffer = 0x00;     // Leituras de $2007 chegam com um acesso de atraso
+
+        // Registradores internos de scroll
+        VramAddress vramAddress;         // v: endereço atual / posição sendo desenhada
+        VramAddress tempAddress;         // t: valor montado por $2000/$2005/$2006
+        uint8_t     fineX = 0x00;        // x: deslocamento horizontal dentro do tile
+        bool        address_latch = false; // w: 1ª ou 2ª escrita em $2005/$2006
+
+        BackgroundLayer background{*this};
 
         bool nmi = false;
 
@@ -102,6 +125,7 @@ class R2C02
         int16_t  scanline = 0;      // -1 (pré-render) .. 260
         uint16_t cycle    = 0;      // 0 .. 340
         bool     frame_complete = false;
+        bool     odd_frame = false;
 
         // Saída de vídeo
         olc::Pixel  palScreen[0x40];                                          // Paleta de cores do NES
