@@ -76,6 +76,7 @@
 #include <string>
 
 #include "core/system/NesSystem.h"
+#include "core/input/StandardController.h"
 
 #define OLC_PGE_APPLICATION
 #include "olc/olcPixelGameEngine.h"
@@ -89,11 +90,13 @@ public:
 	explicit Demo_R2A03(NesSystem& system)
 		: nes(system)
 	{
+		nes.connectInput(0, controller);
 		sAppName = "Nesktop Demo";
 	}
 
 private:
 	NesSystem& nes;
+	std::shared_ptr<StandardController> controller = std::make_shared<StandardController>();
 	std::map<uint16_t, std::string> mapAsm;
 
 	NesPalette        palette;
@@ -212,6 +215,24 @@ private:
 	}
 
 public:
+	// Teclado -> controle 1
+	void UpdateController()
+	{
+		using B = StandardController;
+		const std::pair<olc::Key, B::Button> mapping[] =
+		{
+			{ olc::Key::X, B::A },         { olc::Key::Z, B::B },
+			{ olc::Key::SHIFT, B::Select }, { olc::Key::ENTER, B::Start },
+			{ olc::Key::UP, B::Up },       { olc::Key::DOWN, B::Down },
+			{ olc::Key::LEFT, B::Left },   { olc::Key::RIGHT, B::Right },
+		};
+
+		uint8_t state = 0x00;
+		for (const auto& [key, button] : mapping)
+			if (GetKey(key).bHeld) state |= button;
+		controller->setButtons(state);
+	}
+
 	bool OnUserCreate() override
 	{
 		mapAsm = nes.disassemble(0x0000, 0xFFFF);
@@ -226,6 +247,7 @@ public:
 		if (GetKey(olc::Key::R).bPressed)     nes.reset();
 		if (GetKey(olc::Key::P).bPressed)     nSelectedPalette = (nSelectedPalette + 1) & 0x07;
 		if (GetKey(olc::Key::O).bPressed)     bShowOam = !bShowOam;
+		UpdateController();
 
 		if (bEmulationRun)
 		{
@@ -272,8 +294,9 @@ int main(int argc, char** argv)
 		return 1;
 	}
 
-	std::cout << "Controles: ESPACO = rodar/pausar   C = passo (instrucao)   F = passo (quadro)"
-	             "   R = reset   P = trocar paleta   O = OAM/codigo\n";
+	std::cout << "Depuracao: ESPACO = rodar/pausar   C = passo (instrucao)   F = passo (quadro)"
+	             "   R = reset   P = trocar paleta   O = OAM/codigo\n"
+	             "Controle 1: setas = direcional   X = A   Z = B   SHIFT = Select   ENTER = Start\n";
 
 	Demo_R2A03 demo(nes);
 	if (demo.Construct(780, 480, 2, 2))

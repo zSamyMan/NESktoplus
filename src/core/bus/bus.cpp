@@ -18,6 +18,8 @@ Bus::~Bus()
 //   $0000-$1FFF  2 KB de RAM, espelhados 4 vezes
 //   $2000-$3FFF  8 registradores da PPU, espelhados a cada 8 bytes
 //   $4014        OAM DMA (somente escrita)
+//   $4016        escrita: strobe dos controles; leitura: porta 1
+//   $4017        leitura: porta 2
 //   $4020-$FFFF  cartucho (quem decide o que responde é o mapper)
 // O cartucho é consultado primeiro: um mapper pode reivindicar qualquer faixa.
 
@@ -39,6 +41,11 @@ void Bus::cpuWrite(uint16_t addr, uint8_t data)
     {
         dma.start(data);
     }
+    else if (addr == 0x4016)
+    {
+        for (auto& device : inputs)
+            if (device) device->strobe(data & 0x01);
+    }
 }
 
 uint8_t Bus::cpuRead(uint16_t addr, bool bReadOnly)
@@ -57,8 +64,26 @@ uint8_t Bus::cpuRead(uint16_t addr, bool bReadOnly)
     {
         data = ppu.cpuRead(addr & 0x0007, bReadOnly);
     }
+    else if (addr == 0x4016 || addr == 0x4017)
+    {
+        data = readInput(addr & 0x0001, bReadOnly);
+    }
 
     return data;
+}
+
+// Bits 5-7 não são ligados à porta: ficam com o resto do endereço ($40)
+uint8_t Bus::readInput(uint8_t port, bool bReadOnly)
+{
+    const std::shared_ptr<InputDevice>& device = inputs[port];
+    uint8_t bits = !device ? 0x00 : (bReadOnly ? device->peek() : device->read());
+    return 0x40 | (bits & 0x1F);
+}
+
+void Bus::connectInput(uint8_t port, const std::shared_ptr<InputDevice>& device)
+{
+    if (port < INPUT_PORTS)
+        inputs[port] = device;
 }
 
 void Bus::insertCartridge(const std::shared_ptr<CartridgePort>& cartridge)

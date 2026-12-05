@@ -7,6 +7,7 @@
 #include "core/bus/bus.h"
 #include "core/cartridge/CartridgePort.h"
 #include "core/ppu/FrameBuffer.h"
+#include "core/input/InputDevice.h"
 
 // Fachada do núcleo: único ponto de contato dos frontends (PGE, Qt, ...)
 // com o NES. Os componentes internos ficam acessíveis apenas para leitura.
@@ -17,6 +18,12 @@ class NesSystem
         bool loadCartridge(const std::string& path, std::string* error = nullptr);
         bool hasCartridge() const { return cart != nullptr; }
         const CartridgePort* cartridge() const { return cart.get(); }
+
+    public: // Entrada: o frontend cria o dispositivo e o liga a uma porta (0 ou 1)
+        void connectInput(uint8_t port, const std::shared_ptr<InputDevice>& device)
+        {
+            bus.connectInput(port, device);
+        }
 
     public: // Execução
         void reset();

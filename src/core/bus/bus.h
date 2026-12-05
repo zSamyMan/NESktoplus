@@ -5,6 +5,7 @@
 #include "core/cpu/R2A03.h"
 #include "core/ppu/R2C02.h"
 #include "core/bus/OamDma.h"
+#include "core/input/InputDevice.h"
 
 class Bus
 {
@@ -26,6 +27,10 @@ class Bus
     public: // Cartucho
         void insertCartridge(const std::shared_ptr<CartridgePort>& cartridge);
 
+    public: // Portas de controle (0 = $4016, 1 = $4017); nullptr desconecta
+        static constexpr uint8_t INPUT_PORTS = 2;
+        void connectInput(uint8_t port, const std::shared_ptr<InputDevice>& device);
+
     public: // Controle do sistema
         void     reset();
         void     clock();       // Um ciclo da PPU (a CPU anda a cada 3)
@@ -33,7 +38,8 @@ class Bus
         bool     isDmaActive() const            { return dma.isActive(); }
 
     private:
-        void dmaCycle();
+        void    dmaCycle();
+        uint8_t readInput(uint8_t port, bool bReadOnly);
 
     private:
         R2A03 cpu;
@@ -43,6 +49,8 @@ class Bus
         std::shared_ptr<CartridgePort> cart;
 
         OamDma dma;
+
+        std::array<std::shared_ptr<InputDevice>, INPUT_PORTS> inputs;
 
         uint32_t systemClockCounter = 0;
 };
