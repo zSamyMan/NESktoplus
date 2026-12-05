@@ -16,6 +16,10 @@ OBJ_DIR = obj
 # -I$(INC_DIR): Ensina o compilador a procurar os headers (.h) na pasta include/
 CXXFLAGS = -std=c++17 -Wall -Wextra -g -O2 -I$(INC_DIR)
 
+# -MMD -MP: gera um obj/*.d por arquivo listando os headers incluídos,
+# para que alterar um .h recompile todos os .cpp que dependem dele
+DEPFLAGS = -MMD -MP
+
 # Flags de Linkagem obrigatórias para o olcPixelGameEngine no Linux
 LDLIBS = -lX11 -lGL -lpthread -lpng -lstdc++fs
 
@@ -37,7 +41,7 @@ $(TARGET): $(OBJS)
 
 # Regra para compilar cada .cpp em .o na pasta obj/
 $(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp | $(OBJ_DIR)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
 
 # Cria o diretório obj/ caso ele não exista
 $(OBJ_DIR):
@@ -54,3 +58,6 @@ run: all
 
 # Evita conflitos com arquivos de mesmo nome no sistema
 .PHONY: all clean run
+
+# Dependências de headers geradas pelo compilador
+-include $(OBJS:.o=.d)
