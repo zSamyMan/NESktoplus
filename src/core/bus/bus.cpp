@@ -17,9 +17,11 @@ Bus::~Bus()
 // Mapa de memória da CPU:
 //   $0000-$1FFF  2 KB de RAM, espelhados 4 vezes
 //   $2000-$3FFF  8 registradores da PPU, espelhados a cada 8 bytes
+//   $4000-$4013  APU (somente escrita)
 //   $4014        OAM DMA (somente escrita)
+//   $4015        APU: habilita canais / status
 //   $4016        escrita: strobe dos controles; leitura: porta 1
-//   $4017        leitura: porta 2
+//   $4017        escrita: frame counter da APU; leitura: porta 2
 //   $4020-$FFFF  cartucho (quem decide o que responde é o mapper)
 // O cartucho é consultado primeiro: um mapper pode reivindicar qualquer faixa.
 
@@ -40,6 +42,10 @@ void Bus::cpuWrite(uint16_t addr, uint8_t data)
     else if (addr == 0x4014)
     {
         dma.start(data);
+    }
+    else if (addr <= 0x4015 || addr == 0x4017)
+    {
+        apu.cpuWrite(addr, data);
     }
     else if (addr == 0x4016)
     {
@@ -63,6 +69,10 @@ uint8_t Bus::cpuRead(uint16_t addr, bool bReadOnly)
     else if (addr <= 0x3FFF)
     {
         data = ppu.cpuRead(addr & 0x0007, bReadOnly);
+    }
+    else if (addr == 0x4015)
+    {
+        data = apu.cpuRead(addr, bReadOnly);
     }
     else if (addr == 0x4016 || addr == 0x4017)
     {
@@ -96,6 +106,7 @@ void Bus::reset()
 {
     cpu.reset();
     ppu.reset();
+    apu.reset();
     dma.reset();
     systemClockCounter = 0;
 }
@@ -105,13 +116,20 @@ void Bus::clock()
 {
     ppu.clock();
 
-    // Durante o DMA, os ciclos da CPU são usados pela transferência
+    // Durante o DMA, os ciclos da CPU são usados pela transferência.
+    // A IRQ da APU (nível) é atendida entre instruções.
     if (systemClockCounter % 3 == 0)
     {
+        apu.clock();
+
         if (dma.isActive())
             dmaCycle();
         else
+        {
+            if (cpu.complete() && apu.irq())
+                cpu.interrupt_request();
             cpu.clock();
+        }
     }
 
     // O início do vblank pode pedir uma NMI à CPU

@@ -4,6 +4,7 @@
 #include <memory>
 #include "core/cpu/R2A03.h"
 #include "core/ppu/R2C02.h"
+#include "core/apu/Apu.h"
 #include "core/bus/OamDma.h"
 #include "core/input/InputDevice.h"
 
@@ -19,6 +20,9 @@ class Bus
 
         R2C02&       getPpu()       { return ppu; }
         const R2C02& getPpu() const { return ppu; }
+
+        Apu&         getApu()       { return apu; }
+        const Apu&   getApu() const { return apu; }
 
     public: // Leitura e escrita
         void    cpuWrite(uint16_t addr, uint8_t data);
@@ -44,6 +48,7 @@ class Bus
     private:
         R2A03 cpu;
         R2C02 ppu;
+        Apu   apu;
 
         std::array<uint8_t, 2048> cpuRam; // 2KB de RAM do CPU
         std::shared_ptr<CartridgePort> cart;

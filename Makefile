@@ -1,6 +1,7 @@
 # Nesktop: núcleo de emulação (biblioteca) + frontends (executáveis)
 #
 #   src/core/          componentes do NES  -> obj/libnescore.a
+#   src/frontend-common/  código compartilhado pelos frontends (áudio com SDL2)
 #   src/frontend-pge/  frontend de depuração com olcPixelGameEngine -> ./nesktop
 #   third_party/       bibliotecas externas (visíveis apenas aos frontends)
 
@@ -22,6 +23,12 @@ CORE_SRCS  = $(shell find $(SRC_DIR)/core -name '*.cpp')
 CORE_OBJS  = $(CORE_SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
 CORE_LIB   = $(OBJ_DIR)/libnescore.a
 
+# Código comum dos frontends
+SDL_CFLAGS  = $(shell pkg-config --cflags sdl2)
+SDL_LIBS    = $(shell pkg-config --libs sdl2)
+COMMON_SRCS = $(shell find $(SRC_DIR)/frontend-common -name '*.cpp')
+COMMON_OBJS = $(COMMON_SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
+
 # Frontend PGE
 PGE_FLAGS  = $(COMMON_FLAGS) -isystem third_party
 PGE_SRCS   = $(shell find $(SRC_DIR)/frontend-pge -name '*.cpp')
@@ -32,8 +39,8 @@ all: $(TARGET)
 
 core: $(CORE_LIB)
 
-$(TARGET): $(PGE_OBJS) $(CORE_LIB)
-	$(CXX) $(PGE_OBJS) $(CORE_LIB) -o $@ $(PGE_LIBS)
+$(TARGET): $(PGE_OBJS) $(COMMON_OBJS) $(CORE_LIB)
+	$(CXX) $(PGE_OBJS) $(COMMON_OBJS) $(CORE_LIB) -o $@ $(PGE_LIBS) $(SDL_LIBS)
 	@echo "========================================"
 	@echo "Build concluído! Executável: ./$(TARGET)"
 	@echo "========================================"
@@ -44,6 +51,10 @@ $(CORE_LIB): $(CORE_OBJS)
 $(OBJ_DIR)/core/%.o: $(SRC_DIR)/core/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CORE_FLAGS) -c $< -o $@
+
+$(OBJ_DIR)/frontend-common/%.o: $(SRC_DIR)/frontend-common/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(COMMON_FLAGS) $(SDL_CFLAGS) -c $< -o $@
 
 $(OBJ_DIR)/frontend-pge/%.o: $(SRC_DIR)/frontend-pge/%.cpp
 	@mkdir -p $(dir $@)
@@ -58,4 +69,4 @@ run: all
 
 .PHONY: all core clean run
 
--include $(CORE_OBJS:.o=.d) $(PGE_OBJS:.o=.d)
+-include $(CORE_OBJS:.o=.d) $(COMMON_OBJS:.o=.d) $(PGE_OBJS:.o=.d)

@@ -107,7 +107,7 @@ void R2A03::reset()
     x_register      = 0;
     y_register      = 0;
     stack_pointer   = 0xFD;
-    status_register = 0x00 | U;
+    status_register = U | I;    // O reset mascara as IRQs
 
     program_counter = readVector(0xFFFC);
 

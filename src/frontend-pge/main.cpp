@@ -74,9 +74,11 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/system/NesSystem.h"
 #include "core/input/StandardController.h"
+#include "frontend-common/SdlAudioOutput.h"
 
 #define OLC_PGE_APPLICATION
 #include "olc/olcPixelGameEngine.h"
@@ -87,8 +89,9 @@
 class Demo_R2A03 : public olc::PixelGameEngine
 {
 public:
-	explicit Demo_R2A03(NesSystem& system)
-		: nes(system)
+	// "audioOutput" pode ser nullptr: a emulação usa o temporizador
+	Demo_R2A03(NesSystem& system, AudioOutput* audioOutput)
+		: nes(system), audio(audioOutput)
 	{
 		nes.connectInput(0, controller);
 		sAppName = "Nesktop Demo";
@@ -96,6 +99,8 @@ public:
 
 private:
 	NesSystem& nes;
+	AudioOutput* audio;
+	std::vector<int16_t> audioSamples;
 	std::shared_ptr<StandardController> controller = std::make_shared<StandardController>();
 	std::map<uint16_t, std::string> mapAsm;
 
@@ -233,6 +238,40 @@ public:
 		controller->setButtons(state);
 	}
 
+	// Envia o áudio gerado; com a emulação pausada (passo a passo) ele é descartado
+	void FlushAudio(bool play)
+	{
+		audioSamples.clear();
+		nes.drainAudio(audioSamples);
+		if (play && audio)
+			audio->queue(audioSamples.data(), audioSamples.size());
+	}
+
+	// Com áudio, a fila dita o ritmo: roda quadros enquanto houver menos de ~2 quadros de som
+	void RunRealTime(float fElapsedTime)
+	{
+		if (audio)
+		{
+			const size_t target = 2 * 44100 / 60;
+			for (int frames = 0; frames < 3 && audio->queuedSamples() < target; frames++)
+			{
+				nes.runFrame();
+				FlushAudio(true);
+			}
+			return;
+		}
+
+		// Sem áudio: ~60 quadros por segundo, independente da taxa da janela
+		if (fResidualTime > 0.0f)
+			fResidualTime -= fElapsedTime;
+		else
+		{
+			fResidualTime += (1.0f / 60.0f) - fElapsedTime;
+			nes.runFrame();
+			FlushAudio(false);
+		}
+	}
+
 	bool OnUserCreate() override
 	{
 		mapAsm = nes.disassemble(0x0000, 0xFFFF);
@@ -250,20 +289,12 @@ public:
 		UpdateController();
 
 		if (bEmulationRun)
-		{
-			// Mantém ~60 quadros por segundo, independente da taxa da janela
-			if (fResidualTime > 0.0f)
-				fResidualTime -= fElapsedTime;
-			else
-			{
-				fResidualTime += (1.0f / 60.0f) - fElapsedTime;
-				nes.runFrame();
-			}
-		}
+			RunRealTime(fElapsedTime);
 		else
 		{
 			if (GetKey(olc::Key::C).bPressed) nes.stepInstruction();
 			if (GetKey(olc::Key::F).bPressed) nes.runFrame();
+			FlushAudio(false);
 		}
 
 		DrawCpu(516, 2);
@@ -298,7 +329,15 @@ int main(int argc, char** argv)
 	             "   R = reset   P = trocar paleta   O = OAM/codigo\n"
 	             "Controle 1: setas = direcional   X = A   Z = B   SHIFT = Select   ENTER = Start\n";
 
-	Demo_R2A03 demo(nes);
+	SdlAudioOutput audio;
+	std::string audioError;
+	bool hasAudio = audio.open(44100, &audioError);
+	if (hasAudio)
+		nes.setAudioSampleRate(44100);
+	else
+		std::cerr << "Aviso: sem audio (" << audioError << ")\n";
+
+	Demo_R2A03 demo(nes, hasAudio ? &audio : nullptr);
 	if (demo.Construct(780, 480, 2, 2))
 		demo.Start();
 	return 0;

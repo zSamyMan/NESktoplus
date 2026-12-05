@@ -3,6 +3,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "core/bus/bus.h"
 #include "core/cartridge/CartridgePort.h"
@@ -24,6 +25,10 @@ class NesSystem
         {
             bus.connectInput(port, device);
         }
+
+    public: // Áudio: PCM 16 bits mono na taxa escolhida pelo frontend
+        void   setAudioSampleRate(uint32_t hz)       { bus.getApu().audio().setSampleRate(hz); }
+        size_t drainAudio(std::vector<int16_t>& out) { return bus.getApu().audio().drain(out); }
 
     public: // Execução
         void reset();
