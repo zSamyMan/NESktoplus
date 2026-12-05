@@ -17,6 +17,7 @@ Bus::~Bus()
 // Mapa de memória da CPU:
 //   $0000-$1FFF  2 KB de RAM, espelhados 4 vezes
 //   $2000-$3FFF  8 registradores da PPU, espelhados a cada 8 bytes
+//   $4014        OAM DMA (somente escrita)
 //   $4020-$FFFF  cartucho (quem decide o que responde é o mapper)
 // O cartucho é consultado primeiro: um mapper pode reivindicar qualquer faixa.
 
@@ -33,6 +34,10 @@ void Bus::cpuWrite(uint16_t addr, uint8_t data)
     else if (addr <= 0x3FFF)
     {
         ppu.cpuWrite(addr & 0x0007, data);
+    }
+    else if (addr == 0x4014)
+    {
+        dma.start(data);
     }
 }
 
@@ -66,6 +71,7 @@ void Bus::reset()
 {
     cpu.reset();
     ppu.reset();
+    dma.reset();
     systemClockCounter = 0;
 }
 
@@ -74,12 +80,34 @@ void Bus::clock()
 {
     ppu.clock();
 
+    // Durante o DMA, os ciclos da CPU são usados pela transferência
     if (systemClockCounter % 3 == 0)
-        cpu.clock();
+    {
+        if (dma.isActive())
+            dmaCycle();
+        else
+            cpu.clock();
+    }
 
     // O início do vblank pode pedir uma NMI à CPU
     if (ppu.pollNmi())
         cpu.n_maskable_interrupt();
 
     systemClockCounter++;
+}
+
+// Ciclos pares leem da CPU; ciclos ímpares escrevem na OAM via $2004
+void Bus::dmaCycle()
+{
+    bool oddCycle = (systemClockCounter / 3) % 2 == 1;
+
+    if (dma.isAligning())
+        dma.align(oddCycle);
+    else if (!oddCycle)
+        dma.load(cpuRead(dma.sourceAddress()));
+    else
+    {
+        ppu.cpuWrite(0x0004, dma.data());
+        dma.next();
+    }
 }

@@ -4,6 +4,7 @@
 #include <memory>
 #include "R2A03.h"
 #include "R2C02.h"
+#include "OamDma.h"
 
 class Bus
 {
@@ -29,6 +30,10 @@ class Bus
         void     reset();
         void     clock();       // Um ciclo da PPU (a CPU anda a cada 3)
         uint32_t getSystemClockCounter() const { return systemClockCounter; }
+        bool     isDmaActive() const            { return dma.isActive(); }
+
+    private:
+        void dmaCycle();
 
     private:
         R2A03 cpu;
@@ -36,6 +41,8 @@ class Bus
 
         std::array<uint8_t, 2048> cpuRam; // 2KB de RAM do CPU
         std::shared_ptr<CartridgePort> cart;
+
+        OamDma dma;
 
         uint32_t systemClockCounter = 0;
 };

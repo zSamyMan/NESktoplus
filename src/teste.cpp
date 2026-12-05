@@ -99,6 +99,7 @@ private:
 	std::map<uint16_t, std::string> mapAsm;
 
 	bool  bEmulationRun = false;
+	bool  bShowOam = false;
 	float fResidualTime = 0.0f;
 	uint8_t nSelectedPalette = 0x00;
 
@@ -170,6 +171,19 @@ private:
 	}
 
 	// As 8 paletas (4 cores cada), com a selecionada destacada
+	// Primeiros sprites da OAM: posição, tile e atributos
+	void DrawOam(int x, int y, int nEntries)
+	{
+		const ObjectAttributeMemory& oam = nes.getPpu().getOam();
+		DrawString(x, y, "OAMADDR $" + hex(nes.getPpu().getOamAddress(), 2));
+		for (int i = 0; i < nEntries; i++)
+		{
+			SpriteEntry s = oam.sprite(i);
+			DrawString(x, y + 10 + i * 10, hex(i, 2) + ": (" + std::to_string(s.x) + ", " + std::to_string(s.y) +
+			           ") ID: " + hex(s.tileId, 2) + " AT: " + hex(s.attribute, 2));
+		}
+	}
+
 	void DrawPalettes(int x, int y)
 	{
 		const int nSwatchSize = 6;
@@ -218,6 +232,7 @@ public:
 		if (GetKey(olc::Key::SPACE).bPressed) bEmulationRun = !bEmulationRun;
 		if (GetKey(olc::Key::R).bPressed)     nes.reset();
 		if (GetKey(olc::Key::P).bPressed)     nSelectedPalette = (nSelectedPalette + 1) & 0x07;
+		if (GetKey(olc::Key::O).bPressed)     bShowOam = !bShowOam;
 
 		if (bEmulationRun)
 		{
@@ -238,7 +253,8 @@ public:
 
 		DrawCpu(516, 2);
 		DrawPpu(516, 62);
-		DrawCode(516, 82, 24);
+		if (bShowOam) DrawOam(516, 82, 23);
+		else          DrawCode(516, 82, 24);
 
 		DrawPalettes(516, 338);
 		DrawReadOnlySprite(516, 348, nes.getPpu().getPatternTable(0, nSelectedPalette));
@@ -265,7 +281,7 @@ int main(int argc, char** argv)
 	}
 
 	std::cout << "Controles: ESPACO = rodar/pausar   C = passo (instrucao)   F = passo (quadro)"
-	             "   R = reset   P = trocar paleta\n";
+	             "   R = reset   P = trocar paleta   O = OAM/codigo\n";
 
 	Demo_R2A03 demo(cart);
 	if (demo.Construct(780, 480, 2, 2))

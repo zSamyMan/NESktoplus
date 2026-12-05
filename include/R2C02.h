@@ -6,6 +6,7 @@
 #include "PpuMemoryAbstract.h"
 #include "VramAddress.h"
 #include "BackgroundLayer.h"
+#include "ObjectAttributeMemory.h"
 
 class Bus;
 class CartridgePort;
@@ -37,6 +38,9 @@ class R2C02 : public PpuMemory
         uint16_t getVramAddress() const   { return vramAddress.value(); }
         uint16_t getTempAddress() const   { return tempAddress.value(); }
         uint8_t  getFineX() const         { return fineX; }
+
+        const ObjectAttributeMemory& getOam() const { return oam; }
+        uint8_t  getOamAddress() const    { return oam_addr; }
 
         bool isFrameComplete() const          { return frame_complete; }
         void setFrameComplete(bool complete)  { frame_complete = complete; }
@@ -118,6 +122,10 @@ class R2C02 : public PpuMemory
         bool        address_latch = false; // w: 1ª ou 2ª escrita em $2005/$2006
 
         BackgroundLayer background{*this};
+
+        // Sprites
+        ObjectAttributeMemory oam;
+        uint8_t oam_addr = 0x00;         // $2003
 
         bool nmi = false;
 

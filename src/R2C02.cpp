@@ -43,6 +43,7 @@ void R2C02::reset()
     fineX = 0x00;
     address_latch = false;
     background.reset();
+    oam_addr = 0x00;
     nmi = false;
     scanline = 0;
     cycle = 0;
@@ -111,6 +112,10 @@ void R2C02::renderingCycle()
 
     if (scanline == -1 && cycle >= 280 && cycle < 305)
         vramAddress.copyVertical(tempAddress);
+
+    // O hardware zera o OAMADDR enquanto busca os sprites da próxima linha
+    if (cycle >= 257 && cycle <= 320)
+        oam_addr = 0x00;
 }
 
 void R2C02::advance()
@@ -185,7 +190,9 @@ uint8_t R2C02::cpuRead(uint16_t addr, bool bReadOnly)
             }
             break;
 
-        case 0x0004: break; // OAMDATA - sprites ainda não implementados
+        case 0x0004:        // OAMDATA: a leitura não avança o endereço
+            data = oam.read(oam_addr);
+            break;
 
         case 0x0007:        // PPUDATA
             if (bReadOnly)
@@ -220,8 +227,14 @@ void R2C02::cpuWrite(uint16_t addr, uint8_t data)
             mask = data;
             break;
 
-        case 0x0003: break; // OAMADDR - sprites ainda não implementados
-        case 0x0004: break; // OAMDATA
+        case 0x0003:        // OAMADDR
+            oam_addr = data;
+            break;
+
+        case 0x0004:        // OAMDATA (também usado pelo DMA)
+            oam.write(oam_addr, data);
+            oam_addr++;
+            break;
 
         case 0x0005:        // PPUSCROLL: X na 1ª escrita, Y na 2ª
             if (!address_latch)
