@@ -1,0 +1,40 @@
+#pragma once
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+
+#include "core/bus/bus.h"
+#include "core/cartridge/CartridgePort.h"
+#include "core/ppu/FrameBuffer.h"
+
+// Fachada do núcleo: único ponto de contato dos frontends (PGE, Qt, ...)
+// com o NES. Os componentes internos ficam acessíveis apenas para leitura.
+class NesSystem
+{
+    public: // Cartucho
+        // Devolve false e preenche "error" (se fornecido) quando o arquivo é inválido
+        bool loadCartridge(const std::string& path, std::string* error = nullptr);
+        bool hasCartridge() const { return cart != nullptr; }
+        const CartridgePort* cartridge() const { return cart.get(); }
+
+    public: // Execução
+        void reset();
+        void clock();               // Um ciclo da PPU
+        void runFrame();            // Até a PPU completar um quadro
+        void stepInstruction();     // Até a CPU iniciar a próxima instrução
+
+    public: // Saída e estado (somente leitura)
+        const FrameBuffer& frame() const { return bus.getPpu().getScreen(); }
+        const R2A03&       cpu() const   { return bus.getCpu(); }
+        const R2C02&       ppu() const   { return bus.getPpu(); }
+        uint32_t           clockCount() const { return bus.getSystemClockCounter(); }
+
+    public: // Depuração
+        uint8_t peek(uint16_t addr) { return bus.cpuRead(addr, true); }
+        std::map<uint16_t, std::string> disassemble(uint16_t start, uint16_t stop);
+
+    private:
+        Bus bus;
+        std::shared_ptr<CartridgePort> cart;
+};

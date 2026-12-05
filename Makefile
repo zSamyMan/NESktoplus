@@ -1,63 +1,61 @@
-# Nome do executável final
+# Nesktop: núcleo de emulação (biblioteca) + frontends (executáveis)
+#
+#   src/core/          componentes do NES  -> obj/libnescore.a
+#   src/frontend-pge/  frontend de depuração com olcPixelGameEngine -> ./nesktop
+#   third_party/       bibliotecas externas (visíveis apenas aos frontends)
+
 TARGET = nesktop
 
-# Compilador
 CXX = g++
+AR  = ar
 
-# Diretórios
 SRC_DIR = src
-INC_DIR = include
 OBJ_DIR = obj
 
-# Flags de compilação:
-# -std=c++17: Padrão C++17 (recomendado para olcPixelGameEngine)
-# -Wall -Wextra: Habilita avisos de compilação para código limpo
-# -g -O2: Habilita símbolos de depuração e otimização
-# -I$(INC_DIR): Ensina o compilador a procurar os headers (.h) na pasta include/
-CXXFLAGS = -std=c++17 -Wall -Wextra -g -O2 -I$(INC_DIR)
+# -MMD -MP: gera obj/*.d com os headers incluídos, para que alterar um .h
+# recompile todos os .cpp que dependem dele
+COMMON_FLAGS = -std=c++17 -Wall -Wextra -g -O2 -MMD -MP -I$(SRC_DIR)
 
-# -MMD -MP: gera um obj/*.d por arquivo listando os headers incluídos,
-# para que alterar um .h recompile todos os .cpp que dependem dele
-DEPFLAGS = -MMD -MP
+# Núcleo
+CORE_FLAGS = $(COMMON_FLAGS)   # sem third_party: o núcleo não depende de bibliotecas externas
+CORE_SRCS  = $(shell find $(SRC_DIR)/core -name '*.cpp')
+CORE_OBJS  = $(CORE_SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
+CORE_LIB   = $(OBJ_DIR)/libnescore.a
 
-# Flags de Linkagem obrigatórias para o olcPixelGameEngine no Linux
-LDLIBS = -lX11 -lGL -lpthread -lpng -lstdc++fs
+# Frontend PGE
+PGE_FLAGS  = $(COMMON_FLAGS) -isystem third_party
+PGE_SRCS   = $(shell find $(SRC_DIR)/frontend-pge -name '*.cpp')
+PGE_OBJS   = $(PGE_SRCS:$(SRC_DIR)/%.cpp=$(OBJ_DIR)/%.o)
+PGE_LIBS   = -lX11 -lGL -lpthread -lpng -lstdc++fs
 
-# Lista todos os arquivos .cpp dentro da pasta src/
-SRCS = $(wildcard $(SRC_DIR)/*.cpp)
-
-# Converte os caminhos de 'src/arquivo.cpp' para 'obj/arquivo.o'
-OBJS = $(patsubst $(SRC_DIR)/%.cpp, $(OBJ_DIR)/%.o, $(SRCS))
-
-# Alvo principal (padrão ao rodar apenas `make`)
 all: $(TARGET)
 
-# Cria o executável final ligando todos os arquivos .o
-$(TARGET): $(OBJS)
-	$(CXX) $(OBJS) -o $@ $(LDLIBS)
+core: $(CORE_LIB)
+
+$(TARGET): $(PGE_OBJS) $(CORE_LIB)
+	$(CXX) $(PGE_OBJS) $(CORE_LIB) -o $@ $(PGE_LIBS)
 	@echo "========================================"
 	@echo "Build concluído! Executável: ./$(TARGET)"
 	@echo "========================================"
 
-# Regra para compilar cada .cpp em .o na pasta obj/
-$(OBJ_DIR)/%.o: $(SRC_DIR)/%.cpp | $(OBJ_DIR)
-	$(CXX) $(CXXFLAGS) $(DEPFLAGS) -c $< -o $@
+$(CORE_LIB): $(CORE_OBJS)
+	$(AR) rcs $@ $^
 
-# Cria o diretório obj/ caso ele não exista
-$(OBJ_DIR):
-	mkdir -p $(OBJ_DIR)
+$(OBJ_DIR)/core/%.o: $(SRC_DIR)/core/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CORE_FLAGS) -c $< -o $@
 
-# Alvo utilitário para limpar os arquivos de build
+$(OBJ_DIR)/frontend-pge/%.o: $(SRC_DIR)/frontend-pge/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(PGE_FLAGS) -c $< -o $@
+
 clean:
 	rm -rf $(OBJ_DIR) $(TARGET)
 	@echo "Arquivos de build limpos."
 
-# Alvo para compilar e executar direto (usando `make run`)
 run: all
 	./$(TARGET)
 
-# Evita conflitos com arquivos de mesmo nome no sistema
-.PHONY: all clean run
+.PHONY: all core clean run
 
-# Dependências de headers geradas pelo compilador
--include $(OBJS:.o=.d)
+-include $(CORE_OBJS:.o=.d) $(PGE_OBJS:.o=.d)
