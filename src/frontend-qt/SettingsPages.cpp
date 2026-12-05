@@ -357,7 +357,7 @@ ControllerSettingsPage::ControllerSettingsPage(QWidget* parent)
             buttons[port][b] = new KeyBindButton;
             form->addRow(AppSettings::buttonName(b) + ":", buttons[port][b]);
         }
-        tabs->addTab(tab, themedIcon({ "input-gaming" }), QString("Porta %1").arg(port + 1));
+        tabs->addTab(tab, themedIcon({ "input-gamepad", "input-gaming" }), QString("Porta %1").arg(port + 1));
     }
 
     auto* layout = pageLayout(this);

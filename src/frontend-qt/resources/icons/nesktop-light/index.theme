@@ -1,0 +1,10 @@
+[Icon Theme]
+Name=Nesktop light
+Comment=Subconjunto dos ícones Breeze (KDE) embutido no Nesktop
+Directories=16
+
+[16]
+Size=16
+Type=Scalable
+MinSize=8
+MaxSize=256

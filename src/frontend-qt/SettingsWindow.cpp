@@ -65,7 +65,7 @@ QIcon SettingsWindow::pageIcon(Page page)
         case Page::Graphics:    return themedIcon({ "insert-image", "image-x-generic", "preferences-desktop-display" });
         case Page::Osd:         return themedIcon({ "view-statistics", "utilities-system-monitor", "dialog-information" });
         case Page::Audio:       return themedIcon({ "audio-volume-high", "audio-card" });
-        case Page::Controllers: return themedIcon({ "input-gaming", "applications-games" });
+        case Page::Controllers: return themedIcon({ "input-gamepad", "input-gaming", "applications-games" });
         case Page::Hotkeys:     return themedIcon({ "input-keyboard", "preferences-desktop-keyboard-shortcuts" });
     }
     return {};

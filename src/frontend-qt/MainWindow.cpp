@@ -332,9 +332,10 @@ void MainWindow::applyTheme(AppSettings::Theme theme)
     updateWindowIcon();
 }
 
-// Vale para a janela principal e para os diálogos
+// Ícone da janela (principal e diálogos) e tema de ícones acompanham a paleta
 void MainWindow::updateWindowIcon()
 {
+    IconTheme::update(QApplication::palette());
     const QIcon icon = AppIcon::forPalette(QApplication::palette());
     QApplication::setWindowIcon(icon);
     setWindowIcon(icon);

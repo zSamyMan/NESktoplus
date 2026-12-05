@@ -1,0 +1,17 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Nesktop
+GenericName=Emulador de NES
+GenericName[en]=NES Emulator
+Comment=Emulador de Nintendo Entertainment System
+Comment[en]=Nintendo Entertainment System emulator
+Exec=@BINDIR@/nesktop-qt %f
+TryExec=@BINDIR@/nesktop-qt
+Icon=nesktop
+Terminal=false
+Categories=Game;Emulator;
+Keywords=nes;famicom;nintendo;emulator;emulador;
+MimeType=application/x-nes-rom;
+StartupWMClass=nesktop
+SingleMainWindow=true

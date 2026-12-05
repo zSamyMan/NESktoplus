@@ -1,5 +1,6 @@
 // Nesktop: frontend Qt (inspirado na organização do duckstation-qt)
 #include <QApplication>
+#include <QPalette>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
@@ -16,7 +17,8 @@ int main(int argc, char** argv)
     QApplication::setApplicationName(NESKTOP_NAME);
     QApplication::setApplicationVersion(NESKTOP_VERSION);
     QApplication::setDesktopFileName("nesktop");
-    setupIconTheme();
+    IconTheme::initialize();
+    IconTheme::update(QApplication::palette());
 
     // Textos do próprio Qt (botões padrão, nomes de teclas) em português, se instalados
     QTranslator qtTranslator;

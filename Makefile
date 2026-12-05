@@ -50,6 +50,12 @@ QT_RCC      = $(shell pkg-config --variable=libexecdir Qt6Core)/rcc
 QT_QRC      = $(SRC_DIR)/frontend-qt/resources/resources.qrc
 QT_QRC_OBJ  = $(OBJ_DIR)/frontend-qt/qrc_resources.o
 
+# Instalação (padrão: só para o usuário, em ~/.local)
+PREFIX     ?= $(HOME)/.local
+BINDIR      = $(PREFIX)/bin
+DATADIR     = $(PREFIX)/share
+QT_RES      = $(SRC_DIR)/frontend-qt/resources
+
 all: $(TARGET) $(QT_TARGET)
 
 core: $(CORE_LIB)
@@ -82,7 +88,7 @@ $(OBJ_DIR)/frontend-qt/moc_%.cpp: $(SRC_DIR)/frontend-qt/%.h
 	$(QT_MOC) -I$(SRC_DIR) $< -o $@
 
 # Recursos embutidos (ícones): o .cpp gerado depende do .qrc e dos arquivos listados nele
-$(OBJ_DIR)/frontend-qt/qrc_resources.cpp: $(QT_QRC) $(wildcard $(SRC_DIR)/frontend-qt/resources/icons/*)
+$(OBJ_DIR)/frontend-qt/qrc_resources.cpp: $(QT_QRC) $(shell find $(SRC_DIR)/frontend-qt/resources/icons -type f)
 	@mkdir -p $(dir $@)
 	$(QT_RCC) -name resources $< -o $@
 
@@ -107,7 +113,25 @@ clean:
 run: all
 	./$(TARGET)
 
-.PHONY: all core pge qt clean run
+# O ícone preto vale para todos os temas (hicolor); o branco é instalado também no
+# Breeze Dark, para não sumir em painéis escuros do KDE
+install: $(QT_TARGET)
+	install -Dm755 $(QT_TARGET) $(BINDIR)/$(QT_TARGET)
+	@mkdir -p $(DATADIR)/applications
+	sed 's|@BINDIR@|$(BINDIR)|g' $(QT_RES)/nesktop.desktop.in > $(DATADIR)/applications/nesktop.desktop
+	install -Dm644 $(QT_RES)/icons/nesktop-black.png $(DATADIR)/icons/hicolor/48x48/apps/nesktop.png
+	install -Dm644 $(QT_RES)/icons/nesktop-white.png $(DATADIR)/icons/breeze-dark/apps/48/nesktop.png
+	-update-desktop-database -q $(DATADIR)/applications 2>/dev/null
+	-gtk-update-icon-cache -q -t $(DATADIR)/icons/hicolor 2>/dev/null
+	@echo "Instalado em $(PREFIX)"
+
+uninstall:
+	rm -f $(BINDIR)/$(QT_TARGET) $(DATADIR)/applications/nesktop.desktop
+	rm -f $(DATADIR)/icons/hicolor/48x48/apps/nesktop.png $(DATADIR)/icons/breeze-dark/apps/48/nesktop.png
+	-update-desktop-database -q $(DATADIR)/applications 2>/dev/null
+	@echo "Removido de $(PREFIX)"
+
+.PHONY: all core pge qt clean run install uninstall
 .SECONDARY: $(QT_MOC_HDRS:$(SRC_DIR)/frontend-qt/%.h=$(OBJ_DIR)/frontend-qt/moc_%.cpp)
 
 -include $(CORE_OBJS:.o=.d) $(COMMON_OBJS:.o=.d) $(PGE_OBJS:.o=.d) $(QT_OBJS:.o=.d) $(QT_MOC_OBJS:.o=.d)
