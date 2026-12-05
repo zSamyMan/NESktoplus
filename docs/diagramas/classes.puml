@@ -1,0 +1,382 @@
+@startuml classes
+' Diagrama de classes do núcleo do Nesktop (principais entidades)
+' Renderizar: plantuml -tpng classes.puml   (ou -tsvg)
+
+!pragma layout smetana
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+skinparam shadowing false
+skinparam linetype ortho
+skinparam nodesep 40
+skinparam ranksep 50
+skinparam defaultFontName Sans
+skinparam class {
+    BackgroundColor White
+    BorderColor #444444
+    ArrowColor #444444
+}
+hide empty members
+hide enum methods
+
+title Nesktop — diagrama de classes do núcleo de emulação
+
+package "Sistema" {
+    class NesSystem <<Facade>> {
+        - bus : Bus
+        - cart : shared_ptr<CartridgePort>
+        + loadCartridge(path : string, error : string*) : bool
+        + connectInput(port : uint8, device : shared_ptr<InputDevice>)
+        + setAudioSampleRate(hz : uint32)
+        + drainAudio(out : vector<int16>&) : size_t
+        + reset()
+        + runFrame()
+        + stepInstruction()
+        + frame() : const FrameBuffer&
+        + disassemble(start : uint16, stop : uint16) : map<uint16, string>
+    }
+}
+
+package "Barramento" {
+    class Bus <<Mediator>> {
+        - cpuRam : array<uint8, 2048>
+        - inputs : array<shared_ptr<InputDevice>, 2>
+        - dmcStall : uint8
+        - systemClockCounter : uint32
+        + cpuRead(addr : uint16, readOnly : bool) : uint8
+        + cpuWrite(addr : uint16, data : uint8)
+        + insertCartridge(cart : shared_ptr<CartridgePort>)
+        + connectInput(port : uint8, device : shared_ptr<InputDevice>)
+        + reset()
+        + clock()
+        - dmaCycle()
+        - readInput(port : uint8, readOnly : bool) : uint8
+    }
+
+    class OamDma {
+        - page : uint8
+        - offset : uint8
+        - active : bool
+        + start(page : uint8)
+        + next()
+        + isActive() : bool
+        + sourceAddress() : uint16
+    }
+}
+
+package "CPU (2A03)" {
+    interface CpuContext {
+        + {abstract} read(addr : uint16) : uint8
+        + {abstract} write(addr : uint16, data : uint8)
+        + {abstract} fetchByte() : uint8
+        + {abstract} getPC() : uint16
+        + {abstract} setFlag(flag : FLAGS, value : bool)
+        + {abstract} push(value : uint8)
+        + {abstract} pop() : uint8
+        + {abstract} addCycles(count : uint8)
+    }
+
+    class R2A03 {
+        - accumulator : uint8
+        - x_register : uint8
+        - y_register : uint8
+        - stack_pointer : uint8
+        - program_counter : uint16
+        - status_register : uint8
+        - cycles : uint8
+        - lookup : vector<Instruction>
+        + clock()
+        + reset()
+        + interrupt_request()
+        + n_maskable_interrupt()
+        + complete() : bool
+        - read(addr : uint16) : uint8
+        - write(addr : uint16, data : uint8)
+        - push(value : uint8)
+    }
+
+    class Instruction <<Command>> {
+        - name_ : string
+        - cycles_ : uint8
+        + execute(cpu : CpuContext&) : uint8
+    }
+
+    abstract class Operation <<Strategy>> {
+        + {abstract} execute(cpu : CpuContext&, operand : Operand&) : bool
+        + {abstract} mnemonic() : string
+        # {static} updateZeroNegative(cpu : CpuContext&, value : uint8)
+    }
+
+    abstract class AddressingMode <<Strategy>> {
+        + {abstract} resolve(cpu : CpuContext&) : AddressingResult
+        + {abstract} name() : string
+        + {abstract} operandSize() : uint8
+    }
+
+    abstract class ZeroPageBase <<Template Method>> {
+        + resolve(cpu : CpuContext&) : AddressingResult
+        # {abstract} index(cpu : const CpuContext&) : uint8
+    }
+
+    abstract class AbsoluteBase <<Template Method>> {
+        + resolve(cpu : CpuContext&) : AddressingResult
+        # {abstract} index(cpu : const CpuContext&) : uint8
+    }
+
+    class "AddWithCarry, Load, Branch, ...\n(32 classes, instâncias Flyweight)" as Ops
+    class "Implied, Immediate,\nRelative, Indirect, ..." as Modes
+}
+
+package "PPU (2C02)" {
+    interface PpuMemory {
+        + {abstract} ppuRead(addr : uint16) : uint8
+    }
+
+    class R2C02 {
+        - tblName : uint8[2][1024]
+        - tblPalette : uint8[32]
+        - control : uint8
+        - mask : uint8
+        - status : uint8
+        - vramAddress : VramAddress
+        - tempAddress : VramAddress
+        - fineX : uint8
+        - scanline : int16
+        - cycle : uint16
+        + getScreen() : const FrameBuffer&
+        + isFrameComplete() : bool
+        - clock()
+        - pollNmi() : bool
+        - cpuRead(addr : uint16) : uint8
+        - cpuWrite(addr : uint16, data : uint8)
+        - ppuRead(addr : uint16) : uint8
+        - composePixel(x : uint16) : NesColour
+    }
+
+    class BackgroundLayer {
+        - patternLow : ShiftRegister
+        - patternHigh : ShiftRegister
+        + fetch(phase : uint8, address : const VramAddress&, base : uint16)
+        + shift()
+        + output(fineX : uint8) : LayerPixel
+    }
+
+    class SpriteEvaluator {
+        - secondary : array<uint8, 32>
+        - state : State
+        - overflow : bool
+        + clock(oam, cycle : uint16, scanline : int16, height : uint8)
+        + sprite(slot : uint8) : SpriteEntry
+        + overflowDetected() : bool
+    }
+
+    class SpriteLayer {
+        - sprites : array<LineSprite, 8>
+        - count : uint8
+        + fetch(slot : uint8, evaluator, scanline : int16, height : uint8, base : uint16)
+        + output(x : uint16) : SpritePixel
+    }
+
+    class ObjectAttributeMemory {
+        - bytes : array<uint8, 256>
+        + read(addr : uint8) : uint8
+        + write(addr : uint8, data : uint8)
+        + sprite(index : uint8) : SpriteEntry
+    }
+
+    class FrameBuffer <<Port>> {
+        - w : uint16
+        - h : uint16
+        - pixels : vector<NesColour>
+        + at(x : uint16, y : uint16) : NesColour
+        + set(x : uint16, y : uint16, c : NesColour)
+    }
+
+    class NesPalette <<Adapter>> {
+        - table : array<Rgb, 512>
+        + rgb(colour : NesColour) : Rgb
+    }
+}
+
+package "APU" {
+    class Apu {
+        - channels : array<Channel*, 5>
+        + clock()
+        + cpuWrite(addr : uint16, data : uint8)
+        + cpuRead(addr : uint16) : uint8
+        + irq() : bool
+        + dmcNeedsSample() : bool
+        + dmcLoadSample(data : uint8)
+        + audio() : AudioBuffer&
+        - mix() : float
+    }
+
+    interface Channel {
+        + {abstract} writeRegister(reg : uint8, data : uint8)
+        + {abstract} setEnabled(enabled : bool)
+        + {abstract} active() : bool
+        + {abstract} clockTimer()
+        + {abstract} clockQuarterFrame()
+        + {abstract} clockHalfFrame()
+        + {abstract} output() : uint8
+    }
+
+    class PulseChannel {
+        - envelope : Envelope
+        - length : LengthCounter
+        - sweep : Sweep
+        - duty : uint8
+    }
+
+    class TriangleChannel {
+        - length : LengthCounter
+        - linearCounter : uint8
+    }
+
+    class NoiseChannel {
+        - envelope : Envelope
+        - shiftRegister : uint16
+        - shortMode : bool
+    }
+
+    class DmcChannel {
+        - currentAddress : uint16
+        - bytesRemaining : uint16
+        - level : uint8
+        + needsSample() : bool
+        + loadSample(data : uint8)
+        + irqFlag() : bool
+    }
+
+    class FrameCounter {
+        - cycle : uint32
+        - fiveStep : bool
+        - irq : bool
+        + write(data : uint8) : uint8
+        + clock() : uint8
+    }
+
+    class AudioBuffer {
+        - rate : uint32
+        - cyclesPerSample : double
+        - samples : vector<int16>
+        + setSampleRate(hz : uint32)
+        + addInput(level : float)
+        + drain(out : vector<int16>&) : size_t
+    }
+}
+
+package "Cartucho" {
+    class CartridgePort {
+        - prgMemory : vector<uint8>
+        - chrMemory : vector<uint8>
+        - format : FileFormat
+        - mirror : Mirroring
+        - mapperNumber : uint16
+        - loadStatus : Status
+        + CartridgePort(fileName : string)
+        + cpuRead(addr : uint16, data : uint8&) : bool
+        + cpuWrite(addr : uint16, data : uint8) : bool
+        + ppuRead(addr : uint16, data : uint8&) : bool
+        + ppuWrite(addr : uint16, data : uint8) : bool
+        + status() : Status
+        + mirroring() : Mirroring
+    }
+
+    abstract class Mapper <<Strategy>> {
+        # prgSize : size_t
+        # chrSize : size_t
+        # chrIsRam : bool
+        + {abstract} cpuMapRead(addr : uint16, mapped : uint32&) : bool
+        + {abstract} cpuMapWrite(addr : uint16, mapped : uint32&) : bool
+        + {abstract} ppuMapRead(addr : uint16, mapped : uint32&) : bool
+        + {abstract} ppuMapWrite(addr : uint16, mapped : uint32&) : bool
+    }
+
+    class Mapper000 {
+        + cpuMapRead(addr : uint16, mapped : uint32&) : bool
+        + ppuMapRead(addr : uint16, mapped : uint32&) : bool
+    }
+}
+
+package "Entrada" {
+    interface InputDevice {
+        + {abstract} strobe(active : bool)
+        + {abstract} read() : uint8
+        + {abstract} peek() : uint8
+    }
+
+    class StandardController {
+        - buttons : atomic<uint8>
+        - shifter : uint8
+        - strobing : bool
+        + setButton(button : Button, pressed : bool)
+        - strobe(active : bool)
+        - read() : uint8
+    }
+}
+
+' Sistema e barramento
+NesSystem *-- "1" Bus
+NesSystem o-- "0..1" CartridgePort
+Bus *-- "1" R2A03
+Bus *-- "1" R2C02
+Bus *-- "1" Apu
+Bus *-- "1" OamDma
+Bus o-- "0..1" CartridgePort
+Bus o-- "0..2" InputDevice
+
+' CPU
+CpuContext <|.. R2A03
+R2A03 --> Bus : lê/escreve >
+R2A03 *-- "256" Instruction
+Instruction --> "1" Operation
+Instruction --> "1" AddressingMode
+Operation ..> CpuContext : usa
+Operation <|-- Ops
+AddressingMode <|-- ZeroPageBase
+AddressingMode <|-- AbsoluteBase
+AddressingMode <|-- Modes
+
+' PPU
+PpuMemory <|.. R2C02
+R2C02 --> Bus : NMI >
+R2C02 o-- "0..1" CartridgePort : CHR >
+R2C02 *-- "1" BackgroundLayer
+R2C02 *-- "1" SpriteEvaluator
+R2C02 *-- "1" SpriteLayer
+R2C02 *-- "1" ObjectAttributeMemory
+R2C02 *-- "1" FrameBuffer
+BackgroundLayer --> PpuMemory
+SpriteLayer --> PpuMemory
+SpriteLayer ..> SpriteEvaluator
+SpriteEvaluator ..> ObjectAttributeMemory
+NesPalette ..> FrameBuffer : converte NesColour >
+
+' APU
+Apu *-- "2" PulseChannel
+Apu *-- "1" TriangleChannel
+Apu *-- "1" NoiseChannel
+Apu *-- "1" DmcChannel
+Apu *-- "1" FrameCounter
+Apu *-- "1" AudioBuffer
+Channel <|.. PulseChannel
+Channel <|.. TriangleChannel
+Channel <|.. NoiseChannel
+Channel <|.. DmcChannel
+
+' Cartucho e entrada
+CartridgePort *-- "1" Mapper
+Mapper <|-- Mapper000
+InputDevice <|.. StandardController
+
+' Layout: APU e Entrada numa faixa abaixo de CPU e PPU (ligações invisíveis)
+ObjectAttributeMemory -[hidden]down-> Apu
+ObjectAttributeMemory -[hidden]down-> InputDevice
+
+note bottom of StandardController
+  Métodos da interface sobrescritos como privados:
+  só são acessíveis pela referência à interface
+  (mesmo padrão em R2A03, R2C02 e nos canais da APU).
+end note
+
+@enduml
