@@ -15,5 +15,5 @@ class Channel
         virtual void clockQuarterFrame() = 0;   // Envelope / contador linear
         virtual void clockHalfFrame() = 0;      // Duração / varredura
 
-        virtual uint8_t output() const = 0;     // Nível atual, 0..15
+        virtual uint8_t output() const = 0;     // Nível atual: 0..15 (DMC: 0..127)
 };

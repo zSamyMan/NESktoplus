@@ -55,6 +55,9 @@ class Bus
 
         OamDma dma;
 
+        static constexpr uint8_t DMC_STALL_CYCLES = 4;
+        uint8_t dmcStall = 0;
+
         std::array<std::shared_ptr<InputDevice>, INPUT_PORTS> inputs;
 
         uint32_t systemClockCounter = 0;

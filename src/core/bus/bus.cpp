@@ -108,6 +108,7 @@ void Bus::reset()
     ppu.reset();
     apu.reset();
     dma.reset();
+    dmcStall = 0;
     systemClockCounter = 0;
 }
 
@@ -117,13 +118,22 @@ void Bus::clock()
     ppu.clock();
 
     // Durante o DMA, os ciclos da CPU são usados pela transferência.
+    // A leitura de amostra do DMC também segura a CPU (aqui, sempre 4 ciclos).
     // A IRQ da APU (nível) é atendida entre instruções.
     if (systemClockCounter % 3 == 0)
     {
         apu.clock();
 
+        if (apu.dmcNeedsSample())
+        {
+            apu.dmcLoadSample(cpuRead(apu.dmcSampleAddress()));
+            dmcStall = DMC_STALL_CYCLES;
+        }
+
         if (dma.isActive())
             dmaCycle();
+        else if (dmcStall > 0)
+            dmcStall--;
         else
         {
             if (cpu.complete() && apu.irq())

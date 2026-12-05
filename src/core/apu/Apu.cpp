@@ -1,7 +1,7 @@
 #include "core/apu/Apu.h"
 
 Apu::Apu()
-    : channels{ &pulse1, &pulse2 }
+    : channels{ &pulse1, &pulse2, &triangle, &noise, &dmc }
 {
 }
 
@@ -20,10 +20,10 @@ void Apu::clock()
     output.addInput(mix());
 }
 
-// $4000-$400F: 4 registradores por canal; $4015: habilita canais; $4017: frame counter
+// $4000-$4013: 4 registradores por canal; $4015: habilita canais; $4017: frame counter
 void Apu::cpuWrite(uint16_t addr, uint8_t data)
 {
-    if (addr <= 0x400F)
+    if (addr <= 0x4013)
     {
         uint8_t index = (addr - 0x4000) / 4;
         if (index < CHANNEL_COUNT)
@@ -40,7 +40,8 @@ void Apu::cpuWrite(uint16_t addr, uint8_t data)
     }
 }
 
-// $4015: bit i = canal i ativo, bit 6 = IRQ do frame counter (a leitura a limpa)
+// $4015: bit i = canal i ativo, bit 6 = IRQ do frame counter (a leitura a limpa),
+// bit 7 = IRQ do DMC
 uint8_t Apu::cpuRead(uint16_t addr, bool bReadOnly)
 {
     if (addr != 0x4015)
@@ -55,6 +56,8 @@ uint8_t Apu::cpuRead(uint16_t addr, bool bReadOnly)
         status |= 0x40;
         if (!bReadOnly) frameCounter.clearIrq();
     }
+    if (dmc.irqFlag())
+        status |= 0x80;
     return status;
 }
 
@@ -71,5 +74,12 @@ void Apu::applyFrameEvents(uint8_t events)
 float Apu::mix() const
 {
     float pulses = channels[PULSE_1]->output() + channels[PULSE_2]->output();
-    return pulses == 0.0f ? 0.0f : 95.88f / (8128.0f / pulses + 100.0f);
+    float pulseOut = pulses == 0.0f ? 0.0f : 95.88f / (8128.0f / pulses + 100.0f);
+
+    float tnd = channels[TRIANGLE]->output() / 8227.0f
+              + channels[NOISE]->output()    / 12241.0f
+              + channels[DMC]->output()      / 22638.0f;
+    float tndOut = tnd == 0.0f ? 0.0f : 159.79f / (1.0f / tnd + 100.0f);
+
+    return pulseOut + tndOut;
 }
