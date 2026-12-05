@@ -1,0 +1,3 @@
+// Ícone do executável no Windows (Explorer, atalhos). O Qt também usa
+// IDI_ICON1 como ícone padrão das janelas até o AppIcon definir o do tema
+IDI_ICON1 ICON "nesktop.ico"

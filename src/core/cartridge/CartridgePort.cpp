@@ -2,11 +2,13 @@
 #include "core/cartridge/Mapper000.h"
 
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 
 CartridgePort::CartridgePort(const std::string& fileName)
 {
-    std::ifstream file(fileName, std::ifstream::binary);
+    // O nome chega em UTF-8; u8path garante a conversão correta no Windows
+    std::ifstream file(std::filesystem::u8path(fileName), std::ifstream::binary);
     if (!file.is_open())
         return;     // status = FileNotFound
 

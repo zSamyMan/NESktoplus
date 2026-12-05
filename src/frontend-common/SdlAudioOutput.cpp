@@ -1,10 +1,17 @@
 #include "frontend-common/SdlAudioOutput.h"
 
+// Só usamos o áudio do SDL: sem isto, no Windows o SDL.h renomeia o main()
+// da aplicação e exige a biblioteca SDL2main
+#define SDL_MAIN_HANDLED
 #include <SDL.h>
 
 bool SdlAudioOutput::open(uint32_t sampleRate, std::string* error)
 {
     close();
+
+    // Por padrão o SDL captura SIGINT/SIGTERM e os transforma em SDL_QUIT; como
+    // não lemos eventos do SDL, o processo ignoraria pedidos de encerramento
+    SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0)
     {
         if (error) *error = SDL_GetError();

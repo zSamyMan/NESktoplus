@@ -4,3 +4,4 @@ nesktop-qt
 .directory
 tests/
 roms/
+build*/

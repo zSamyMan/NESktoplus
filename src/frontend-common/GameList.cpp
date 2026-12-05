@@ -9,6 +9,12 @@ namespace fs = std::filesystem;
 
 namespace
 {
+    // As strings da lista são sempre UTF-8; no Windows, path::string() usaria a
+    // página de código ANSI e corromperia nomes acentuados. A forma genérica usa
+    // '/' em todo sistema, igual aos caminhos que chegam do Qt
+    fs::path toPath(const std::string& utf8) { return fs::u8path(utf8); }
+    std::string toUtf8(const fs::path& path) { return path.generic_u8string(); }
+
     bool hasNesExtension(const fs::path& path)
     {
         std::string ext = path.extension().string();
@@ -54,19 +60,20 @@ std::vector<std::string> GameList::findFiles() const
     {
         if (entry.is_regular_file(ec) && hasNesExtension(entry.path()))
         {
-            std::string path = fs::weakly_canonical(entry.path(), ec).string();
+            std::string path = toUtf8(fs::weakly_canonical(entry.path(), ec));
             if (seen.insert(path).second) files.push_back(path);
         }
     };
 
     for (const Directory& dir : dirs)
     {
-        if (!fs::is_directory(dir.path, ec)) continue;
+        const fs::path root = toPath(dir.path);
+        if (!fs::is_directory(root, ec)) continue;
         auto options = fs::directory_options::skip_permission_denied;
         if (dir.recursive)
-            for (const auto& entry : fs::recursive_directory_iterator(dir.path, options, ec)) consider(entry);
+            for (const auto& entry : fs::recursive_directory_iterator(root, options, ec)) consider(entry);
         else
-            for (const auto& entry : fs::directory_iterator(dir.path, options, ec)) consider(entry);
+            for (const auto& entry : fs::directory_iterator(root, options, ec)) consider(entry);
     }
     return files;
 }
@@ -75,11 +82,11 @@ GameEntry GameList::inspect(const std::string& path)
 {
     GameEntry game;
     game.path     = path;
-    game.fileName = fs::path(path).filename().string();
+    game.fileName = toUtf8(toPath(path).filename());
     game.title    = titleFromFileName(game.fileName);
 
     std::error_code ec;
-    game.fileSize = fs::file_size(path, ec);
+    game.fileSize = fs::file_size(toPath(path), ec);
 
     CartridgePort cartridge(path);
     game.status     = cartridge.status();
@@ -95,7 +102,7 @@ GameEntry GameList::inspect(const std::string& path)
 // "Legend of Zelda, The (U) [!].nes" -> "The Legend of Zelda"
 std::string GameList::titleFromFileName(const std::string& fileName)
 {
-    std::string name = fs::path(fileName).stem().string();
+    std::string name = toUtf8(toPath(fileName).stem());
 
     std::string clean;
     int depth = 0;
