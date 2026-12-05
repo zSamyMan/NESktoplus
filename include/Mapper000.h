@@ -1,5 +1,5 @@
 #pragma once
-#include "MapperAbstract.h"
+#include "Mappers.h"
 
 // Mapper 000 (NROM): sem troca de bancos.
 //   CPU $8000-$FFFF -> PRG ROM (16 KB espelhados duas vezes, ou 32 KB)

@@ -1,5 +1,5 @@
 #include "BackgroundLayer.h"
-#include "PpuMemoryAbstract.h"
+#include "PpuMemory.h"
 #include "VramAddress.h"
 
 void BackgroundLayer::reset()

@@ -43,6 +43,7 @@ void R2C02::reset()
     fineX = 0x00;
     address_latch = false;
     background.reset();
+    sprites.reset();
     oam_addr = 0x00;
     nmi = false;
     scanline = 0;
@@ -108,6 +109,7 @@ void R2C02::renderingCycle()
     {
         background.reloadShifters();
         vramAddress.copyHorizontal(tempAddress);
+        prepareSprites();
     }
 
     if (scanline == -1 && cycle >= 280 && cycle < 305)
@@ -134,16 +136,55 @@ void R2C02::advance()
     }
 }
 
-olc::Pixel R2C02::composePixel(uint16_t x) const
+void R2C02::prepareSprites()
 {
-    bool showBackground = (mask & MASK_SHOW_BG) && (x >= 8 || (mask & MASK_SHOW_BG_LEFT));
+    sprites.prepareNextLine(oam, scanline, spriteHeight(), spritePatternBase());
+    if (sprites.overflowed())
+        status |= STATUS_SPRITE_OVERFLOW;
+}
 
-    LayerPixel bg;
-    if (showBackground)
-        bg = background.output(fineX);
+// Combina as camadas: sprite na frente, salvo se marcado como atrás de um
+// background opaco. Sem pixel opaco, aparece a cor de fundo ($3F00).
+olc::Pixel R2C02::composePixel(uint16_t x)
+{
+    LayerPixel  bg;
+    SpritePixel fg;
+    if (showBackgroundAt(x)) bg = background.output(fineX);
+    if (showSpritesAt(x))    fg = sprites.output(x);
 
-    // Pixel transparente mostra a cor de fundo ($3F00)
-    return getColourFromPaletteRam(bg.isOpaque() ? bg.palette : 0, bg.pixel);
+    if (bg.isOpaque() && fg.isOpaque())
+    {
+        // Sprite 0 hit: o hardware não detecta no pixel 255
+        if (fg.isSpriteZero && x != 255)
+            status |= STATUS_SPRITE_ZERO_HIT;
+
+        return fg.behindBackground ? getColourFromPaletteRam(bg.palette, bg.pixel)
+                                   : getColourFromPaletteRam(fg.palette, fg.pixel);
+    }
+
+    if (fg.isOpaque()) return getColourFromPaletteRam(fg.palette, fg.pixel);
+    if (bg.isOpaque()) return getColourFromPaletteRam(bg.palette, bg.pixel);
+    return getColourFromPaletteRam(0, 0);
+}
+
+bool R2C02::showBackgroundAt(uint16_t x) const
+{
+    return (mask & MASK_SHOW_BG) && (x >= 8 || (mask & MASK_SHOW_BG_LEFT));
+}
+
+bool R2C02::showSpritesAt(uint16_t x) const
+{
+    return (mask & MASK_SHOW_SPRITES) && (x >= 8 || (mask & MASK_SHOW_SPRITES_LEFT));
+}
+
+uint16_t R2C02::spritePatternBase() const
+{
+    return (control & CTRL_SPRITE_PATTERN) ? 0x1000 : 0x0000;
+}
+
+uint8_t R2C02::spriteHeight() const
+{
+    return (control & CTRL_SPRITE_SIZE_16) ? 16 : 8;
 }
 
 bool R2C02::renderingEnabled() const

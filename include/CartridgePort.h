@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-#include "MapperAbstract.h"
+#include "Mappers.h"
 
 class Cartridge;
 

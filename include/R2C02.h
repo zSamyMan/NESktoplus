@@ -3,10 +3,11 @@
 #include <memory>
 
 #include "olcPixelGameEngine.h"
-#include "PpuMemoryAbstract.h"
+#include "PpuMemory.h"
 #include "VramAddress.h"
 #include "BackgroundLayer.h"
 #include "ObjectAttributeMemory.h"
+#include "SpriteLayer.h"
 
 class Bus;
 class CartridgePort;
@@ -41,6 +42,7 @@ class R2C02 : public PpuMemory
 
         const ObjectAttributeMemory& getOam() const { return oam; }
         uint8_t  getOamAddress() const    { return oam_addr; }
+        uint8_t  getLineSpriteCount() const { return sprites.lineCount(); }
 
         bool isFrameComplete() const          { return frame_complete; }
         void setFrameComplete(bool complete)  { frame_complete = complete; }
@@ -66,10 +68,15 @@ class R2C02 : public PpuMemory
         // Etapas de um ciclo
         void renderingCycle();
         void advance();
-        olc::Pixel composePixel(uint16_t x) const;
+        olc::Pixel composePixel(uint16_t x);
+        void       prepareSprites();
 
         bool     renderingEnabled() const;
         uint16_t backgroundPatternBase() const;
+        uint16_t spritePatternBase() const;
+        uint8_t  spriteHeight() const;
+        bool     showBackgroundAt(uint16_t x) const;
+        bool     showSpritesAt(uint16_t x) const;
         uint8_t  vramIncrement() const;
 
         // Tradução de endereços internos da PPU
@@ -86,12 +93,15 @@ class R2C02 : public PpuMemory
         {
             CTRL_NAMETABLE      = 0x03,  // Nametable base ($2000/$2400/$2800/$2C00)
             CTRL_INCREMENT_32   = 0x04,  // PPUDATA avança 32 (uma linha) em vez de 1
+            CTRL_SPRITE_PATTERN = 0x08,  // Pattern table dos sprites 8x8 em $1000
             CTRL_BG_PATTERN     = 0x10,  // Pattern table do background em $1000
+            CTRL_SPRITE_SIZE_16 = 0x20,  // Sprites 8x16
             CTRL_NMI_ENABLE     = 0x80,  // Gera NMI no início do vblank
         };
         enum MaskBits : uint8_t
         {
-            MASK_SHOW_BG_LEFT   = 0x02,  // Background nos 8 pixels da esquerda
+            MASK_SHOW_BG_LEFT      = 0x02,  // Background nos 8 pixels da esquerda
+            MASK_SHOW_SPRITES_LEFT = 0x04,  // Sprites nos 8 pixels da esquerda
             MASK_SHOW_BG        = 0x08,
             MASK_SHOW_SPRITES   = 0x10,
         };
@@ -126,6 +136,7 @@ class R2C02 : public PpuMemory
         // Sprites
         ObjectAttributeMemory oam;
         uint8_t oam_addr = 0x00;         // $2003
+        SpriteLayer sprites{*this};
 
         bool nmi = false;
 
