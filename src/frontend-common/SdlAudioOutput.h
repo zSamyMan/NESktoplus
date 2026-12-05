@@ -11,6 +11,7 @@ class SdlAudioOutput : public AudioOutput
         bool open(uint32_t sampleRate, std::string* error = nullptr) override;
         void close() override;
         void setPaused(bool paused) override;
+        void clear() override;
 
         void   queue(const int16_t* samples, size_t count) override;
         size_t queuedSamples() const override;

@@ -17,6 +17,7 @@ class NesSystem
     public: // Cartucho
         // Devolve false e preenche "error" (se fornecido) quando o arquivo é inválido
         bool loadCartridge(const std::string& path, std::string* error = nullptr);
+        static std::string describe(CartridgePort::Status status, uint16_t mapperId);
         bool hasCartridge() const { return cart != nullptr; }
         const CartridgePort* cartridge() const { return cart.get(); }
 

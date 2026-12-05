@@ -8,13 +8,14 @@ CartridgePort::CartridgePort(const std::string& fileName)
 {
     std::ifstream file(fileName, std::ifstream::binary);
     if (!file.is_open())
-        return;
+        return;     // status = FileNotFound
 
     // Cabeçalho
 
     Header header;
     static_assert(sizeof(Header) == 16, "o cabeçalho iNES tem exatamente 16 bytes");
 
+    loadStatus = Status::NotNesFile;
     if (!file.read(reinterpret_cast<char*>(&header), sizeof(Header)))
         return;
 
@@ -59,6 +60,7 @@ CartridgePort::CartridgePort(const std::string& fileName)
 
     // Carregamento das memórias
 
+    loadStatus = Status::Corrupted;
     if (prg_bytes == 0)
         return;     // Todo cartucho precisa de código
 
@@ -87,10 +89,11 @@ CartridgePort::CartridgePort(const std::string& fileName)
             break;
 
         default:
-            return;     // Mapper ainda não suportado: cartucho inválido
+            loadStatus = Status::UnsupportedMapper;
+            return;
     }
 
-    valid = true;
+    loadStatus = Status::Ok;
 }
 
 CartridgePort::~CartridgePort()

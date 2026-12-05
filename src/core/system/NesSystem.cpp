@@ -6,8 +6,7 @@ bool NesSystem::loadCartridge(const std::string& path, std::string* error)
     if (!candidate->isValid())
     {
         if (error)
-            *error = "não foi possível carregar '" + path + "': arquivo ausente, .nes inválido "
-                     "ou mapper não suportado (mapper " + std::to_string(candidate->mapperId()) + ")";
+            *error = describe(candidate->status(), candidate->mapperId());
         return false;
     }
 
@@ -15,6 +14,20 @@ bool NesSystem::loadCartridge(const std::string& path, std::string* error)
     bus.insertCartridge(cart);
     reset();
     return true;
+}
+
+std::string NesSystem::describe(CartridgePort::Status status, uint16_t mapperId)
+{
+    switch (status)
+    {
+        case CartridgePort::Status::Ok:                return "cartucho válido";
+        case CartridgePort::Status::FileNotFound:      return "arquivo não encontrado";
+        case CartridgePort::Status::NotNesFile:        return "não é um arquivo .nes (iNES)";
+        case CartridgePort::Status::Corrupted:         return "arquivo corrompido ou incompleto";
+        case CartridgePort::Status::UnsupportedMapper:
+            return "mapper " + std::to_string(mapperId) + " ainda não suportado";
+    }
+    return "erro desconhecido";
 }
 
 void NesSystem::reset()

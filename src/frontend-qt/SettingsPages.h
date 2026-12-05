@@ -1,0 +1,133 @@
+#pragma once
+#include <array>
+
+#include "frontend-qt/SettingsPage.h"
+
+class QCheckBox;
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QSlider;
+class QTableWidget;
+class KeyBindButton;
+
+class InterfaceSettingsPage : public SettingsPage
+{
+    public:
+        explicit InterfaceSettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Interface"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        QComboBox* theme;
+        QCheckBox* pauseOnFocusLoss;
+        QCheckBox* startFullscreen;
+        QCheckBox* hideCursor;
+        QCheckBox* confirmClose;
+};
+
+class GameListSettingsPage : public SettingsPage
+{
+    public:
+        explicit GameListSettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Lista de Jogos"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        void addDirectory(const QString& path, bool recursive);
+
+        QTableWidget* directories;
+        QLineEdit*    coversDirectory;
+};
+
+class EmulationSettingsPage : public SettingsPage
+{
+    public:
+        explicit EmulationSettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Emulação"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        QCheckBox* limitSpeed;
+        QComboBox* fastForward;
+};
+
+class GraphicsSettingsPage : public SettingsPage
+{
+    public:
+        explicit GraphicsSettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Gráficos"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        QComboBox* aspect;
+        QCheckBox* integerScaling;
+        QCheckBox* smoothFiltering;
+        QCheckBox* cropOverscan;
+};
+
+class OsdSettingsPage : public SettingsPage
+{
+    public:
+        explicit OsdSettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Exibição na Tela"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        QCheckBox* showFps;
+        QCheckBox* showSpeed;
+        QCheckBox* showMessages;
+};
+
+class AudioSettingsPage : public SettingsPage
+{
+    public:
+        explicit AudioSettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Áudio"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        QCheckBox* enabled;
+        QSlider*   volume;
+        QLabel*    volumeLabel;
+        QCheckBox* muteOnFastForward;
+};
+
+class ControllerSettingsPage : public SettingsPage
+{
+    public:
+        explicit ControllerSettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Controles"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        std::array<std::array<KeyBindButton*, AppSettings::BUTTON_COUNT>, AppSettings::PORT_COUNT> buttons{};
+        QCheckBox* port2Enabled;
+};
+
+class HotkeySettingsPage : public SettingsPage
+{
+    public:
+        explicit HotkeySettingsPage(QWidget* parent = nullptr);
+        QString title() const override { return "Teclas de Atalho"; }
+        QIcon   icon() const override;
+        void load(const AppSettings::Values& values) override;
+        void save(AppSettings::Values& values) const override;
+
+    private:
+        std::array<KeyBindButton*, int(AppSettings::Hotkey::Count)> buttons{};
+};

@@ -25,6 +25,16 @@ class CartridgePort
             Vertical,
         };
 
+        // Resultado da fase de descoberta
+        enum class Status
+        {
+            Ok,
+            FileNotFound,
+            NotNesFile,         // Sem a assinatura "NES\x1A"
+            Corrupted,          // Arquivo menor que o cabeçalho indica
+            UnsupportedMapper,  // Cabeçalho válido, mapper ainda não implementado
+        };
+
         explicit CartridgePort(const std::string& fileName);
         ~CartridgePort();
 
@@ -39,7 +49,8 @@ class CartridgePort
         bool ppuWrite(uint16_t addr, uint8_t data);
 
         // Informações descobertas no arquivo
-        bool       isValid() const     { return valid; }
+        bool       isValid() const     { return loadStatus == Status::Ok; }
+        Status     status() const      { return loadStatus; }
         FileFormat fileFormat() const  { return format; }
         Mirroring  mirroring() const   { return mirror; }
         uint16_t   mapperId() const    { return mapperNumber; }
@@ -80,5 +91,5 @@ class CartridgePort
         Mirroring  mirror   = Mirroring::Horizontal;
         uint16_t   mapperNumber = 0;
         bool       chrIsRam = false;
-        bool       valid    = false;
+        Status     loadStatus = Status::FileNotFound;
 };

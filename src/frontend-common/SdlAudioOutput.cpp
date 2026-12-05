@@ -43,6 +43,12 @@ void SdlAudioOutput::setPaused(bool paused)
         SDL_PauseAudioDevice(device, paused ? 1 : 0);
 }
 
+void SdlAudioOutput::clear()
+{
+    if (device != 0)
+        SDL_ClearQueuedAudio(device);
+}
+
 void SdlAudioOutput::queue(const int16_t* samples, size_t count)
 {
     if (device != 0 && count > 0)
