@@ -25,6 +25,12 @@ namespace
         QKeySequence sequence(text, QKeySequence::PortableText);
         return sequence.isEmpty() ? fallback : sequence[0].toCombined();
     }
+
+    // Controle do gamepad pelo nome estável ("East", "RightTrigger"...); chave ausente usa o padrão
+    GamepadControl readControl(const QSettings& s, const QString& key, GamepadControl fallback)
+    {
+        return s.contains(key) ? GamepadControls::fromId(s.value(key).toString().toStdString()) : fallback;
+    }
 }
 
 AppSettings::AppSettings(QObject* parent)
@@ -60,7 +66,11 @@ AppSettings::Values AppSettings::defaults()
     v.controllers.keys[1] = { Qt::Key_K, Qt::Key_J, Qt::Key_U, Qt::Key_I,
                               Qt::Key_W, Qt::Key_S, Qt::Key_A, Qt::Key_D };
 
+    v.controllers.gamepads = { GamepadBindings::defaults(), GamepadBindings::defaults() };
+
     v.hotkeys = { Qt::Key_Space, Qt::Key_F2, Qt::Key_F11, Qt::Key_Tab, Qt::Key_F4, Qt::Key_F12 };
+    v.gamepadHotkeys.fill(GamepadControl::None);
+    v.gamepadHotkeys[int(Hotkey::FastForward)] = GamepadControl::RightTrigger;
     return v;
 }
 
@@ -87,6 +97,11 @@ QString AppSettings::hotkeyName(Hotkey hotkey)
 QString AppSettings::keyName(int key)
 {
     return key == 0 ? "Nenhuma" : QKeySequence(key).toString(QKeySequence::NativeText);
+}
+
+QString AppSettings::gamepadControlName(GamepadControl control)
+{
+    return QString::fromUtf8(GamepadControls::label(control));
 }
 
 void AppSettings::load()
@@ -136,8 +151,20 @@ void AppSettings::load()
                 d.controllers.keys[port][b]);
     v.controllers.port2Enabled = s.value("Controller2/Enabled", d.controllers.port2Enabled).toBool();
 
+    for (int port = 0; port < PORT_COUNT; port++)
+    {
+        const QString group = QString("Controller%1/").arg(port + 1);
+        GamepadBindings& pad = v.controllers.gamepads[port];
+        for (int b = 0; b < BUTTON_COUNT; b++)
+            pad.buttons[b] = readControl(s, group + "Pad" + buttonName(b), d.controllers.gamepads[port].buttons[b]);
+        pad.stickAsDpad = s.value(group + "PadStickAsDpad", d.controllers.gamepads[port].stickAsDpad).toBool();
+    }
+
     for (int h = 0; h < int(Hotkey::Count); h++)
-        v.hotkeys[h] = textToKey(s.value(QString("Hotkeys/%1").arg(h)).toString(), d.hotkeys[h]);
+    {
+        v.hotkeys[h]        = textToKey(s.value(QString("Hotkeys/%1").arg(h)).toString(), d.hotkeys[h]);
+        v.gamepadHotkeys[h] = readControl(s, QString("GamepadHotkeys/%1").arg(h), d.gamepadHotkeys[h]);
+    }
 }
 
 void AppSettings::save() const
@@ -185,8 +212,20 @@ void AppSettings::save() const
             s.setValue(QString("Controller%1/%2").arg(port + 1).arg(buttonName(b)), keyToText(v.controllers.keys[port][b]));
     s.setValue("Controller2/Enabled", v.controllers.port2Enabled);
 
+    for (int port = 0; port < PORT_COUNT; port++)
+    {
+        const QString group = QString("Controller%1/").arg(port + 1);
+        const GamepadBindings& pad = v.controllers.gamepads[port];
+        for (int b = 0; b < BUTTON_COUNT; b++)
+            s.setValue(group + "Pad" + buttonName(b), GamepadControls::id(pad.buttons[b]));
+        s.setValue(group + "PadStickAsDpad", pad.stickAsDpad);
+    }
+
     for (int h = 0; h < int(Hotkey::Count); h++)
+    {
         s.setValue(QString("Hotkeys/%1").arg(h), keyToText(v.hotkeys[h]));
+        s.setValue(QString("GamepadHotkeys/%1").arg(h), GamepadControls::id(v.gamepadHotkeys[h]));
+    }
 
     s.sync();
 }

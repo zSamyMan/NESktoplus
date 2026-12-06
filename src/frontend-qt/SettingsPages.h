@@ -9,6 +9,8 @@ class QLabel;
 class QLineEdit;
 class QSlider;
 class QTableWidget;
+class EmuThread;
+class GamepadBindButton;
 class KeyBindButton;
 
 class InterfaceSettingsPage : public SettingsPage
@@ -105,29 +107,37 @@ class AudioSettingsPage : public SettingsPage
         QCheckBox* muteOnFastForward;
 };
 
+// Teclado e gamepad lado a lado; "emu" fornece o estado dos gamepads para a captura
 class ControllerSettingsPage : public SettingsPage
 {
     public:
-        explicit ControllerSettingsPage(QWidget* parent = nullptr);
+        explicit ControllerSettingsPage(const EmuThread* emu, QWidget* parent = nullptr);
         QString title() const override { return "Controles"; }
         QIcon   icon() const override;
         void load(const AppSettings::Values& values) override;
         void save(AppSettings::Values& values) const override;
 
     private:
-        std::array<std::array<KeyBindButton*, AppSettings::BUTTON_COUNT>, AppSettings::PORT_COUNT> buttons{};
+        void updateGamepadStatus();
+
+        const EmuThread* emu;
+        std::array<std::array<KeyBindButton*, AppSettings::BUTTON_COUNT>, AppSettings::PORT_COUNT>     keys{};
+        std::array<std::array<GamepadBindButton*, AppSettings::BUTTON_COUNT>, AppSettings::PORT_COUNT> pads{};
+        std::array<QCheckBox*, AppSettings::PORT_COUNT> stickAsDpad{};
+        std::array<QLabel*, AppSettings::PORT_COUNT>    gamepadStatus{};
         QCheckBox* port2Enabled;
 };
 
 class HotkeySettingsPage : public SettingsPage
 {
     public:
-        explicit HotkeySettingsPage(QWidget* parent = nullptr);
+        explicit HotkeySettingsPage(const EmuThread* emu, QWidget* parent = nullptr);
         QString title() const override { return "Teclas de Atalho"; }
         QIcon   icon() const override;
         void load(const AppSettings::Values& values) override;
         void save(AppSettings::Values& values) const override;
 
     private:
-        std::array<KeyBindButton*, int(AppSettings::Hotkey::Count)> buttons{};
+        std::array<KeyBindButton*, int(AppSettings::Hotkey::Count)>     keys{};
+        std::array<GamepadBindButton*, int(AppSettings::Hotkey::Count)> pads{};
 };

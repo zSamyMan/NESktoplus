@@ -64,6 +64,7 @@ class MainWindow : public QMainWindow
         void toggleFullscreen();
         void takeScreenshot();
         bool handleKey(QKeyEvent* event, bool pressed);
+        void triggerHotkey(AppSettings::Hotkey hotkey, bool pressed);
         void updateControllers();
 
         // Sinais da EmuThread
@@ -73,6 +74,7 @@ class MainWindow : public QMainWindow
         void onPausedChanged(bool paused);
         void onPerformance(double fps, double speedPercent);
         void onGamepadChanged(int port, const QString& name, bool connected);
+        void onGamepadHotkey(int hotkey, bool pressed);
 
         void updateActions();
         void updateStatus();

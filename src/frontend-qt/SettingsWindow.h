@@ -4,6 +4,7 @@
 
 #include "frontend-qt/AppSettings.h"
 
+class EmuThread;
 class QListWidget;
 class QStackedWidget;
 class SettingsPage;
@@ -17,7 +18,8 @@ class SettingsWindow : public QDialog
     public:
         enum class Page { Interface, GameList, Emulation, Graphics, Osd, Audio, Controllers, Hotkeys };
 
-        SettingsWindow(AppSettings& settings, QWidget* parent = nullptr);
+        // "emu" fornece o estado dos gamepads às páginas de controles e atalhos
+        SettingsWindow(AppSettings& settings, const EmuThread* emu, QWidget* parent = nullptr);
 
         void showPage(Page page);
         static QIcon pageIcon(Page page);

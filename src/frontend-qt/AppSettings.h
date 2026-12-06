@@ -4,6 +4,8 @@
 #include <QString>
 #include <array>
 
+#include "frontend-common/GamepadBindings.h"
+
 // Configurações do frontend Qt, gravadas em INI (~/.config/Nesktop/nesktop.ini).
 class AppSettings : public QObject
 {
@@ -77,10 +79,12 @@ class AppSettings : public QObject
             struct
             {
                 std::array<std::array<int, BUTTON_COUNT>, PORT_COUNT> keys{};
+                std::array<GamepadBindings, PORT_COUNT>               gamepads{};
                 bool port2Enabled = false;
             } controllers;
 
-            std::array<int, int(Hotkey::Count)> hotkeys{};
+            std::array<int, int(Hotkey::Count)>            hotkeys{};
+            std::array<GamepadControl, int(Hotkey::Count)> gamepadHotkeys{};
         };
 
         explicit AppSettings(QObject* parent = nullptr);
@@ -95,6 +99,7 @@ class AppSettings : public QObject
         static QString buttonName(int button);
         static QString hotkeyName(Hotkey hotkey);
         static QString keyName(int key);
+        static QString gamepadControlName(GamepadControl control);
 
     signals:
         void changed();

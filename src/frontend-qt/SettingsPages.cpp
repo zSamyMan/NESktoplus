@@ -1,4 +1,6 @@
 #include "frontend-qt/SettingsPages.h"
+#include "frontend-qt/EmuThread.h"
+#include "frontend-qt/GamepadBindButton.h"
 #include "frontend-qt/Icons.h"
 #include "frontend-qt/KeyBindButton.h"
 #include "frontend-qt/SettingsWindow.h"
@@ -9,6 +11,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -18,6 +21,7 @@
 #include <QSlider>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -45,6 +49,26 @@ namespace
         label->setWordWrap(true);
         label->setEnabled(false);
         return label;
+    }
+
+    // Grade "nome | teclado | gamepad", com cabeçalho
+    QGridLayout* bindingGrid()
+    {
+        auto* grid = new QGridLayout;
+        grid->setColumnStretch(1, 1);
+        grid->setColumnStretch(2, 1);
+        auto* keyboard = new QLabel("<b>Teclado</b>");
+        auto* gamepad  = new QLabel("<b>Gamepad</b>");
+        grid->addWidget(keyboard, 0, 1);
+        grid->addWidget(gamepad, 0, 2);
+        return grid;
+    }
+
+    // Controles pressionados em qualquer gamepad: a captura não depende da porta
+    GamepadBindButton::StateSource anyGamepad(const EmuThread* emu)
+    {
+        if (!emu) return {};
+        return [emu] { return emu->gamepadState(0) | emu->gamepadState(1); };
     }
 }
 
@@ -342,64 +366,111 @@ void AudioSettingsPage::save(AppSettings::Values& v) const
 
 // Controles
 
-ControllerSettingsPage::ControllerSettingsPage(QWidget* parent)
+ControllerSettingsPage::ControllerSettingsPage(const EmuThread* emuThread, QWidget* parent)
     : SettingsPage(parent)
+    , emu(emuThread)
     , port2Enabled(new QCheckBox("Conectar o controle 2"))
 {
     auto* tabs = new QTabWidget;
     for (int port = 0; port < AppSettings::PORT_COUNT; port++)
     {
         auto* tab = new QWidget;
-        auto* form = new QFormLayout(tab);
-        if (port == 1) form->addRow(port2Enabled);
+        auto* column = new QVBoxLayout(tab);
+        if (port == 1) column->addWidget(port2Enabled);
+
+        gamepadStatus[port] = new QLabel;
+        column->addWidget(gamepadStatus[port]);
+
+        QGridLayout* grid = bindingGrid();
         for (int b = 0; b < AppSettings::BUTTON_COUNT; b++)
         {
-            buttons[port][b] = new KeyBindButton;
-            form->addRow(AppSettings::buttonName(b) + ":", buttons[port][b]);
+            keys[port][b] = new KeyBindButton;
+            pads[port][b] = new GamepadBindButton(anyGamepad(emu));
+            grid->addWidget(new QLabel(AppSettings::buttonName(b) + ":"), b + 1, 0);
+            grid->addWidget(keys[port][b], b + 1, 1);
+            grid->addWidget(pads[port][b], b + 1, 2);
         }
+        column->addLayout(grid);
+
+        stickAsDpad[port] = new QCheckBox("Usar o analógico esquerdo como direcional");
+        column->addWidget(stickAsDpad[port]);
+        column->addStretch();
         tabs->addTab(tab, themedIcon({ "input-gamepad", "input-gaming" }), QString("Porta %1").arg(port + 1));
     }
 
     auto* layout = pageLayout(this);
-    layout->addWidget(hint("Controle padrão do NES. Clique em um botão e pressione a tecla desejada "
-                           "(Delete remove a associação). Gamepads são usados automaticamente, junto "
-                           "com o teclado: o primeiro conectado vai para a porta 1 e o segundo, para a "
-                           "porta 2."));
+    layout->addWidget(hint("Controle padrão do NES. Clique em um campo e pressione a tecla ou o controle do "
+                           "gamepad desejado (Delete remove a associação, Esc cancela). Teclado e gamepad "
+                           "valem juntos: o primeiro gamepad conectado vai para a porta 1 e o segundo, para a porta 2."));
     layout->addWidget(tabs);
-    layout->addStretch();
+
+    // Gamepads podem ser conectados com a janela aberta
+    auto* refresh = new QTimer(this);
+    connect(refresh, &QTimer::timeout, this, &ControllerSettingsPage::updateGamepadStatus);
+    refresh->start(500);
+    updateGamepadStatus();
 }
 
 QIcon ControllerSettingsPage::icon() const { return SettingsWindow::pageIcon(SettingsWindow::Page::Controllers); }
 
+void ControllerSettingsPage::updateGamepadStatus()
+{
+    for (int port = 0; port < AppSettings::PORT_COUNT; port++)
+    {
+        const QString name = emu ? emu->gamepadName(port) : QString();
+        gamepadStatus[port]->setText(name.isEmpty() ? "Gamepad: nenhum conectado nesta porta"
+                                                    : "Gamepad: " + name);
+    }
+}
+
 void ControllerSettingsPage::load(const AppSettings::Values& v)
 {
     for (int port = 0; port < AppSettings::PORT_COUNT; port++)
+    {
         for (int b = 0; b < AppSettings::BUTTON_COUNT; b++)
-            buttons[port][b]->setKey(v.controllers.keys[port][b]);
+        {
+            keys[port][b]->setKey(v.controllers.keys[port][b]);
+            pads[port][b]->setControl(v.controllers.gamepads[port].buttons[b]);
+        }
+        stickAsDpad[port]->setChecked(v.controllers.gamepads[port].stickAsDpad);
+    }
     port2Enabled->setChecked(v.controllers.port2Enabled);
 }
 
 void ControllerSettingsPage::save(AppSettings::Values& v) const
 {
     for (int port = 0; port < AppSettings::PORT_COUNT; port++)
+    {
         for (int b = 0; b < AppSettings::BUTTON_COUNT; b++)
-            v.controllers.keys[port][b] = buttons[port][b]->key();
+        {
+            v.controllers.keys[port][b] = keys[port][b]->key();
+            v.controllers.gamepads[port].buttons[b] = pads[port][b]->control();
+        }
+        v.controllers.gamepads[port].stickAsDpad = stickAsDpad[port]->isChecked();
+    }
     v.controllers.port2Enabled = port2Enabled->isChecked();
 }
 
 // Teclas de atalho
 
-HotkeySettingsPage::HotkeySettingsPage(QWidget* parent)
+HotkeySettingsPage::HotkeySettingsPage(const EmuThread* emu, QWidget* parent)
     : SettingsPage(parent)
 {
     auto* layout = pageLayout(this);
-    QFormLayout* form = addGroup(layout, "Durante o jogo");
+    auto* group = new QGroupBox("Durante o jogo");
+    QGridLayout* grid = bindingGrid();
     for (int h = 0; h < int(AppSettings::Hotkey::Count); h++)
     {
-        buttons[h] = new KeyBindButton;
-        form->addRow(AppSettings::hotkeyName(AppSettings::Hotkey(h)) + ":", buttons[h]);
+        keys[h] = new KeyBindButton;
+        pads[h] = new GamepadBindButton(anyGamepad(emu));
+        grid->addWidget(new QLabel(AppSettings::hotkeyName(AppSettings::Hotkey(h)) + ":"), h + 1, 0);
+        grid->addWidget(keys[h], h + 1, 1);
+        grid->addWidget(pads[h], h + 1, 2);
     }
-    layout->addWidget(hint("Esc sempre sai da tela cheia."));
+    group->setLayout(grid);
+    layout->addWidget(group);
+    layout->addWidget(hint("Esc sempre sai da tela cheia. Os atalhos do gamepad valem em qualquer gamepad "
+                           "conectado, e um controle pode servir ao mesmo tempo a um botão do NES e a um atalho."));
     layout->addStretch();
 }
 
@@ -408,11 +479,17 @@ QIcon HotkeySettingsPage::icon() const { return SettingsWindow::pageIcon(Setting
 void HotkeySettingsPage::load(const AppSettings::Values& v)
 {
     for (int h = 0; h < int(AppSettings::Hotkey::Count); h++)
-        buttons[h]->setKey(v.hotkeys[h]);
+    {
+        keys[h]->setKey(v.hotkeys[h]);
+        pads[h]->setControl(v.gamepadHotkeys[h]);
+    }
 }
 
 void HotkeySettingsPage::save(AppSettings::Values& v) const
 {
     for (int h = 0; h < int(AppSettings::Hotkey::Count); h++)
-        v.hotkeys[h] = buttons[h]->key();
+    {
+        v.hotkeys[h]        = keys[h]->key();
+        v.gamepadHotkeys[h] = pads[h]->control();
+    }
 }

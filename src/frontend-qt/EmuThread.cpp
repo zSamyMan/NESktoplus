@@ -67,6 +67,17 @@ void EmuThread::setButtons(int port, uint8_t state)
         keyboardButtons[port] = state;
 }
 
+GamepadState EmuThread::gamepadState(int port) const
+{
+    return (port >= 0 && port < int(padStates.size())) ? padStates[port].load() : 0;
+}
+
+QString EmuThread::gamepadName(int port) const
+{
+    std::lock_guard<std::mutex> lock(padNamesMutex);
+    return (port >= 0 && port < int(padNames.size())) ? padNames[port] : QString();
+}
+
 void EmuThread::post(std::function<void()> command)
 {
     {
@@ -113,7 +124,8 @@ void EmuThread::run()
     gamepads.reset();
 }
 
-// Única escrita nos controles: teclado (vindo da interface) + gamepad da mesma porta
+// Única escrita nos controles: teclado (vindo da interface) + gamepad da mesma porta.
+// Também detecta os atalhos configurados no gamepad (qualquer porta).
 void EmuThread::updateInput()
 {
     const auto now = Clock::now();
@@ -122,12 +134,33 @@ void EmuThread::updateInput()
 
     if (gamepads)
         for (const GamepadInput::Change& change : gamepads->poll())
-            emit gamepadChanged(change.slot, QString::fromStdString(change.name), change.connected);
+        {
+            const QString name = QString::fromStdString(change.name);
+            {
+                std::lock_guard<std::mutex> lock(padNamesMutex);
+                padNames[change.slot] = change.connected ? name : QString();
+            }
+            emit gamepadChanged(change.slot, name, change.connected);
+        }
 
+    GamepadState any = 0;
     for (size_t port = 0; port < controllers.size(); port++)
     {
-        const uint8_t pad = gamepads ? gamepads->buttons(int(port)) : 0x00;
-        controllers[port]->setButtons(keyboardButtons[port] | pad);
+        const GamepadState state = gamepads ? gamepads->state(int(port)) : 0;
+        padStates[port] = state;
+        any |= state;
+        controllers[port]->setButtons(keyboardButtons[port] | config.gamepadBindings[port].toNes(state));
+    }
+
+    hotkeyHeld.resize(config.gamepadHotkeys.size(), false);
+    for (size_t h = 0; h < config.gamepadHotkeys.size(); h++)
+    {
+        const bool held = isPressed(any, config.gamepadHotkeys[h]);
+        if (held != hotkeyHeld[h])
+        {
+            hotkeyHeld[h] = held;
+            emit gamepadHotkey(int(h), held);
+        }
     }
 }
 

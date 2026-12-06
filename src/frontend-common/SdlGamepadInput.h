@@ -4,7 +4,7 @@
 #include "frontend-common/GamepadInput.h"
 
 // Gamepads pela API GameController do SDL2
-// SDL. open(), poll() e buttons() devem ser chamados SEMPRE na mesma thread.
+// SDL. open(), poll() e state() devem ser chamados SEMPRE na mesma thread.
 class SdlGamepadInput : public GamepadInput
 {
     public:
@@ -14,7 +14,8 @@ class SdlGamepadInput : public GamepadInput
         void close() override;
 
         std::vector<Change> poll() override;
-        uint8_t buttons(int slot) const override;
+        GamepadState state(int slot) const override;
+        std::string  name(int slot) const override;
 
     private:
         void attach(int deviceIndex, std::vector<Change>& changes);

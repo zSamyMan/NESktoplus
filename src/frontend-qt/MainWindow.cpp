@@ -267,6 +267,7 @@ void MainWindow::connectEmulation()
     connect(emu, &EmuThread::pausedChanged,      this, &MainWindow::onPausedChanged);
     connect(emu, &EmuThread::performanceUpdated, this, &MainWindow::onPerformance);
     connect(emu, &EmuThread::gamepadChanged,     this, &MainWindow::onGamepadChanged);
+    connect(emu, &EmuThread::gamepadHotkey,      this, &MainWindow::onGamepadHotkey);
     connect(emu, &EmuThread::frameReady,         display, &DisplayWidget::setFrame);
 }
 
@@ -305,6 +306,8 @@ void MainWindow::applySettings()
     config.volume            = v.audio.volume;
     config.muteOnFastForward = v.audio.muteOnFastForward;
     config.port2Enabled      = v.controllers.port2Enabled;
+    config.gamepadBindings   = v.controllers.gamepads;
+    config.gamepadHotkeys.assign(v.gamepadHotkeys.begin(), v.gamepadHotkeys.end());
     emu->applyConfig(config);
 
     using H = AppSettings::Hotkey;
@@ -344,7 +347,7 @@ void MainWindow::updateWindowIcon()
 
 void MainWindow::openSettings(SettingsWindow::Page page)
 {
-    SettingsWindow window(settings, this);
+    SettingsWindow window(settings, emu, this);
     window.showPage(page);
     window.exec();
 }
@@ -534,18 +537,41 @@ bool MainWindow::handleKey(QKeyEvent* event, bool pressed)
     else         heldKeys.remove(key);
     updateControllers();
 
-    if (key == hotkeys[int(H::FastForward)])
-        emu->setFastForward(pressed);
+    if (pressed && key == Qt::Key_Escape && isFullScreen())
+    {
+        toggleFullscreen();
+        return true;
+    }
 
-    if (!pressed) return true;
-
-    if (key == Qt::Key_Escape && isFullScreen())        toggleFullscreen();
-    else if (key == hotkeys[int(H::Pause)])             togglePause();
-    else if (key == hotkeys[int(H::Reset)])             resetAction->trigger();
-    else if (key == hotkeys[int(H::Fullscreen)])        toggleFullscreen();
-    else if (key == hotkeys[int(H::CloseGame)])         stopGame();
-    else if (key == hotkeys[int(H::Screenshot)])        takeScreenshot();
+    for (int h = 0; h < int(H::Count); h++)
+        if (hotkeys[h] && key == hotkeys[h])
+        {
+            triggerHotkey(H(h), pressed);
+            break;
+        }
     return true;
+}
+
+// Ação de um atalho, venha do teclado ou do gamepad
+void MainWindow::triggerHotkey(AppSettings::Hotkey hotkey, bool pressed)
+{
+    using H = AppSettings::Hotkey;
+    if (hotkey == H::FastForward)
+    {
+        emu->setFastForward(pressed);
+        return;
+    }
+    if (!pressed) return;
+
+    switch (hotkey)
+    {
+        case H::Pause:      togglePause();          break;
+        case H::Reset:      resetAction->trigger(); break;
+        case H::Fullscreen: toggleFullscreen();     break;
+        case H::CloseGame:  stopGame();             break;
+        case H::Screenshot: takeScreenshot();       break;
+        default:                                    break;
+    }
 }
 
 // Teclas pressionadas -> estado dos dois controles
@@ -620,6 +646,16 @@ void MainWindow::onGamepadChanged(int port, const QString& name, bool connected)
 
     if (running) display->showMessage(text);
     else         statusBar()->showMessage(text, 5000);
+}
+
+// Atalhos do gamepad: só durante o jogo e sem diálogo aberto (ex.: capturando um botão)
+void MainWindow::onGamepadHotkey(int hotkey, bool pressed)
+{
+    if (hotkey < 0 || hotkey >= int(AppSettings::Hotkey::Count)) return;
+    const bool blocked = !running || QApplication::activeModalWidget() != nullptr;
+    if (blocked && !(hotkey == int(AppSettings::Hotkey::FastForward) && !pressed))
+        return;     // Soltar o avanço rápido sempre passa, para ele não ficar preso
+    triggerHotkey(AppSettings::Hotkey(hotkey), pressed);
 }
 
 void MainWindow::updateActions()

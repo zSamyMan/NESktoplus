@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include "frontend-common/GamepadControl.h"
+
 // Cada gamepad ocupa uma vaga: vaga 0 = porta 1, vaga 1 = porta 2.
 class GamepadInput
 {
@@ -24,6 +26,7 @@ class GamepadInput
         // Lê os eventos pendentes e atualiza o estado
         virtual std::vector<Change> poll() = 0;
 
-        // Botões pressionados na vaga, no formato de StandardController::Button
-        virtual uint8_t buttons(int slot) const = 0;
+        // Controles pressionados na vaga (vazio se não houver gamepad nela)
+        virtual GamepadState state(int slot) const = 0;
+        virtual std::string  name(int slot) const = 0;
 };

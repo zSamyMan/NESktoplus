@@ -1,37 +1,56 @@
 #include "frontend-common/SdlGamepadInput.h"
 
-#include "core/input/StandardController.h"
-
 #define SDL_MAIN_HANDLED    // Ver SdlAudioOutput.cpp
 #include <SDL.h>
 
 namespace
 {
-    using Button = StandardController::Button;
+    using C = GamepadControl;
 
-    // Mapeamento por posição: A do NES no botão da direita, B no de baixo
-    // Outros botões repetem B e A
     struct ButtonMap
     {
-        SDL_GameControllerButton pad;
-        Button                   nes;
+        SDL_GameControllerButton sdl;
+        GamepadControl           control;
     };
 
     constexpr ButtonMap BUTTONS[] =
     {
-        { SDL_CONTROLLER_BUTTON_B,          Button::A      },
-        { SDL_CONTROLLER_BUTTON_Y,          Button::A      },
-        { SDL_CONTROLLER_BUTTON_A,          Button::B      },
-        { SDL_CONTROLLER_BUTTON_X,          Button::B      },
-        { SDL_CONTROLLER_BUTTON_BACK,       Button::Select },
-        { SDL_CONTROLLER_BUTTON_START,      Button::Start  },
-        { SDL_CONTROLLER_BUTTON_DPAD_UP,    Button::Up     },
-        { SDL_CONTROLLER_BUTTON_DPAD_DOWN,  Button::Down   },
-        { SDL_CONTROLLER_BUTTON_DPAD_LEFT,  Button::Left   },
-        { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, Button::Right  },
+        { SDL_CONTROLLER_BUTTON_A,             C::South         },
+        { SDL_CONTROLLER_BUTTON_B,             C::East          },
+        { SDL_CONTROLLER_BUTTON_X,             C::West          },
+        { SDL_CONTROLLER_BUTTON_Y,             C::North         },
+        { SDL_CONTROLLER_BUTTON_BACK,          C::Back          },
+        { SDL_CONTROLLER_BUTTON_GUIDE,         C::Guide         },
+        { SDL_CONTROLLER_BUTTON_START,         C::Start         },
+        { SDL_CONTROLLER_BUTTON_LEFTSTICK,     C::LeftStick     },
+        { SDL_CONTROLLER_BUTTON_RIGHTSTICK,    C::RightStick    },
+        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER,  C::LeftShoulder  },
+        { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, C::RightShoulder },
+        { SDL_CONTROLLER_BUTTON_DPAD_UP,       C::DpadUp        },
+        { SDL_CONTROLLER_BUTTON_DPAD_DOWN,     C::DpadDown      },
+        { SDL_CONTROLLER_BUTTON_DPAD_LEFT,     C::DpadLeft      },
+        { SDL_CONTROLLER_BUTTON_DPAD_RIGHT,    C::DpadRight     },
     };
 
-    constexpr Sint16 STICK_THRESHOLD = 16000;   // ~50% de deadzone
+    // Eixo -> controle no lado negativo e no positivo (gatilhos só têm o positivo)
+    struct AxisMap
+    {
+        SDL_GameControllerAxis sdl;
+        GamepadControl         negative;
+        GamepadControl         positive;
+    };
+
+    constexpr AxisMap AXES[] =
+    {
+        { SDL_CONTROLLER_AXIS_LEFTX,        C::LeftStickLeft,  C::LeftStickRight  },
+        { SDL_CONTROLLER_AXIS_LEFTY,        C::LeftStickUp,    C::LeftStickDown   },
+        { SDL_CONTROLLER_AXIS_RIGHTX,       C::RightStickLeft, C::RightStickRight },
+        { SDL_CONTROLLER_AXIS_RIGHTY,       C::RightStickUp,   C::RightStickDown  },
+        { SDL_CONTROLLER_AXIS_TRIGGERLEFT,  C::None,           C::LeftTrigger     },
+        { SDL_CONTROLLER_AXIS_TRIGGERRIGHT, C::None,           C::RightTrigger    },
+    };
+
+    constexpr Sint16 AXIS_THRESHOLD = 16000;    // ~50% do curso: abaixo disso conta como solto
 
     SDL_GameController* asController(void* handle) { return static_cast<SDL_GameController*>(handle); }
 }
@@ -83,24 +102,28 @@ std::vector<GamepadInput::Change> SdlGamepadInput::poll()
     return changes;
 }
 
-uint8_t SdlGamepadInput::buttons(int slot) const
+GamepadState SdlGamepadInput::state(int slot) const
 {
-    if (slot < 0 || slot >= SLOT_COUNT || !pads[slot].controller) return 0x00;
+    if (slot < 0 || slot >= SLOT_COUNT || !pads[slot].controller) return 0;
     SDL_GameController* pad = asController(pads[slot].controller);
 
-    uint8_t state = 0x00;
+    GamepadState state = 0;
     for (const ButtonMap& map : BUTTONS)
-        if (SDL_GameControllerGetButton(pad, map.pad))
-            state |= map.nes;
+        if (SDL_GameControllerGetButton(pad, map.sdl))
+            state |= bitOf(map.control);
 
-    // Analógico esquerdo funciona como D-pad
-    const Sint16 x = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTX);
-    const Sint16 y = SDL_GameControllerGetAxis(pad, SDL_CONTROLLER_AXIS_LEFTY);
-    if (x < -STICK_THRESHOLD) state |= Button::Left;
-    if (x >  STICK_THRESHOLD) state |= Button::Right;
-    if (y < -STICK_THRESHOLD) state |= Button::Up;
-    if (y >  STICK_THRESHOLD) state |= Button::Down;
+    for (const AxisMap& map : AXES)
+    {
+        const Sint16 value = SDL_GameControllerGetAxis(pad, map.sdl);
+        if (value < -AXIS_THRESHOLD) state |= bitOf(map.negative);
+        if (value >  AXIS_THRESHOLD) state |= bitOf(map.positive);
+    }
     return state;
+}
+
+std::string SdlGamepadInput::name(int slot) const
+{
+    return (slot >= 0 && slot < SLOT_COUNT) ? pads[slot].name : std::string();
 }
 
 void SdlGamepadInput::attach(int deviceIndex, std::vector<Change>& changes)

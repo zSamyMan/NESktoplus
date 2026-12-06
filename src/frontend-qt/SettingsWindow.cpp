@@ -9,7 +9,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
-SettingsWindow::SettingsWindow(AppSettings& appSettings, QWidget* parent)
+SettingsWindow::SettingsWindow(AppSettings& appSettings, const EmuThread* emu, QWidget* parent)
     : QDialog(parent)
     , settings(appSettings)
     , categories(new QListWidget)
@@ -21,7 +21,7 @@ SettingsWindow::SettingsWindow(AppSettings& appSettings, QWidget* parent)
 
     // Mesma ordem do enum Page
     pages = { new InterfaceSettingsPage, new GameListSettingsPage, new EmulationSettingsPage, new GraphicsSettingsPage,
-              new OsdSettingsPage, new AudioSettingsPage, new ControllerSettingsPage, new HotkeySettingsPage };
+              new OsdSettingsPage, new AudioSettingsPage, new ControllerSettingsPage(emu), new HotkeySettingsPage(emu) };
 
     categories->setIconSize(QSize(24, 24));
     categories->setFixedWidth(190);

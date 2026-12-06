@@ -78,7 +78,9 @@
 
 #include "core/system/NesSystem.h"
 #include "core/input/StandardController.h"
+#include "frontend-common/GamepadBindings.h"
 #include "frontend-common/SdlAudioOutput.h"
+#include "frontend-common/SdlGamepadInput.h"
 
 #define OLC_PGE_APPLICATION
 #include "olc/olcPixelGameEngine.h"
@@ -102,6 +104,10 @@ private:
 	AudioOutput* audio;
 	std::vector<int16_t> audioSamples;
 	std::shared_ptr<StandardController> controller = std::make_shared<StandardController>();
+	SdlGamepadInput gamepads;                       // Aberto na thread do motor (OnUserCreate)
+	GamepadBindings padBindings = GamepadBindings::defaults();
+	bool    bGamepads = false;
+	uint8_t nControllerState = 0x00;
 	std::map<uint16_t, std::string> mapAsm;
 
 	NesPalette        palette;
@@ -220,7 +226,7 @@ private:
 	}
 
 public:
-	// Teclado -> controle 1
+	// Teclado + primeiro gamepad -> controle 1
 	void UpdateController()
 	{
 		using B = StandardController;
@@ -235,7 +241,35 @@ public:
 		uint8_t state = 0x00;
 		for (const auto& [key, button] : mapping)
 			if (GetKey(key).bHeld) state |= button;
+
+		if (bGamepads)
+		{
+			for (const GamepadInput::Change& change : gamepads.poll())
+				std::cout << "Gamepad " << (change.connected ? "conectado" : "desconectado")
+				          << " (vaga " << change.slot + 1 << "): " << change.name << "\n";
+			state |= padBindings.toNes(gamepads.state(0));
+		}
+
+		nControllerState = state;
 		controller->setButtons(state);
+	}
+
+	// Barra sob a tela: botões do controle 1 (verdes quando pressionados) e o gamepad em uso
+	void DrawInput(int x, int y)
+	{
+		static const char* names[8] = { "A", "B", "SELECT", "START", "CIMA", "BAIXO", "ESQ", "DIR" };
+		DrawString(x, y, "CONTROLE 1:");
+		int nx = x + 12 * 8;
+		for (int b = 0; b < 8; b++)
+		{
+			DrawString(nx, y, names[b], (nControllerState & (1 << b)) ? olc::GREEN : olc::DARK_GREY);
+			nx += (int(std::string(names[b]).size()) + 2) * 8;
+		}
+
+		std::string pad = bGamepads ? gamepads.name(0) : std::string("indisponivel");
+		if (pad.empty()) pad = "nenhum";
+		if (pad.size() > 26) pad = pad.substr(0, 26);
+		DrawString(nx + 16, y, "GAMEPAD: " + pad, olc::WHITE);
 	}
 
 	// Envia o áudio gerado; com a emulação pausada (passo a passo) ele é descartado
@@ -275,6 +309,17 @@ public:
 	bool OnUserCreate() override
 	{
 		mapAsm = nes.disassemble(0x0000, 0xFFFF);
+
+		std::string error;
+		bGamepads = gamepads.open(&error);
+		if (!bGamepads)
+			std::cerr << "Aviso: sem gamepads (" << error << ")\n";
+		return true;
+	}
+
+	bool OnUserDestroy() override
+	{
+		gamepads.close();       // Na mesma thread em que foi aberto
 		return true;
 	}
 
@@ -309,6 +354,7 @@ public:
 		DrawFrame(0, 0, nes.frame(), screenSprite, 2);
 
 		DrawString(516, 330 - 8, bEmulationRun ? "RODANDO" : "PAUSADO", bEmulationRun ? olc::GREEN : olc::YELLOW);
+		DrawInput(4, 486);
 		return true;
 	}
 };
@@ -327,7 +373,8 @@ int main(int argc, char** argv)
 
 	std::cout << "Depuracao: ESPACO = rodar/pausar   C = passo (instrucao)   F = passo (quadro)"
 	             "   R = reset   P = trocar paleta   O = OAM/codigo\n"
-	             "Controle 1: setas = direcional   X = A   Z = B   SHIFT = Select   ENTER = Start\n";
+	             "Controle 1: setas = direcional   X = A   Z = B   SHIFT = Select   ENTER = Start\n"
+	             "Gamepad: o primeiro conectado tambem controla o controle 1 (botao da direita = A, de baixo = B)\n";
 
 	SdlAudioOutput audio;
 	std::string audioError;
@@ -338,7 +385,7 @@ int main(int argc, char** argv)
 		std::cerr << "Aviso: sem audio (" << audioError << ")\n";
 
 	Demo_R2A03 demo(nes, hasAudio ? &audio : nullptr);
-	if (demo.Construct(780, 480, 2, 2))
+	if (demo.Construct(780, 498, 2, 2))   // 480 da tela do NES (2x) + barra do controle
 		demo.Start();
 	return 0;
 }

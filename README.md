@@ -35,9 +35,11 @@ reach broad game compatibility or accuracy. For now, only games that use **Mappe
 All keyboard bindings can be changed under *Configurações → Controles / Teclas de Atalho*.
 
 **Gamepads** work alongside the keyboard: the first one connected drives port 1 and the
-second, port 2. Buttons follow their position on the pad: right face button = NES A,
-bottom = NES B (left and top repeat B and A), Back/Select = Select, Start = Start, and
-both the D-pad and the left stick move.
+second, port 2. By default, buttons follow their position on the pad (right face button =
+NES A, bottom = NES B, Back = Select, Start = Start, D-pad and left stick move) and holding
+the right trigger fast-forwards. Gamepad buttons and hotkeys can be remapped in the same
+settings pages, in the *Gamepad* column. The debug frontend also reads the first gamepad
+and shows the controller state below the game screen.
 
 ## Repository layout
 

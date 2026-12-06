@@ -15,6 +15,7 @@
 
 #include "core/input/StandardController.h"
 #include "core/ppu/NesPalette.h"
+#include "frontend-common/GamepadBindings.h"
 
 class AudioOutput;
 class GamepadInput;
@@ -35,6 +36,8 @@ class EmuThread : public QThread
             int  volume = 100;
             bool muteOnFastForward = true;
             bool port2Enabled = false;
+            std::array<GamepadBindings, 2> gamepadBindings{ GamepadBindings::defaults(), GamepadBindings::defaults() };
+            std::vector<GamepadControl>    gamepadHotkeys;     // Índice = AppSettings::Hotkey
         };
 
         explicit EmuThread(QObject* parent = nullptr);
@@ -49,6 +52,10 @@ class EmuThread : public QThread
         void applyConfig(const Config& config);
         void setButtons(int port, uint8_t state);     // Botões vindos do teclado
 
+        // Estado cru dos gamepads (seguro em qualquer thread): usado pela captura nas configurações
+        GamepadState gamepadState(int port) const;
+        QString      gamepadName(int port) const;      // Vazio se não houver gamepad na porta
+
     signals:
         void gameStarted(const QString& path);
         void gameStopped();
@@ -57,6 +64,7 @@ class EmuThread : public QThread
         void pausedChanged(bool paused);
         void performanceUpdated(double fps, double speedPercent);
         void gamepadChanged(int port, const QString& name, bool connected);
+        void gamepadHotkey(int hotkey, bool pressed);
 
     protected:
         void run() override;
@@ -85,12 +93,16 @@ class EmuThread : public QThread
         std::atomic<bool>                  quitRequested{false};
         std::atomic<bool>                  fastForward{false};
         std::array<std::atomic<uint8_t>, 2>                keyboardButtons{};
+        std::array<std::atomic<GamepadState>, 2>           padStates{};
+        mutable std::mutex                                 padNamesMutex;
+        std::array<QString, 2>                             padNames;
         std::array<std::shared_ptr<StandardController>, 2> controllers;
 
         // Estado da thread de emulação
         std::unique_ptr<NesSystem>   system;
         std::unique_ptr<AudioOutput> audio;
         std::unique_ptr<GamepadInput> gamepads;
+        std::vector<bool>             hotkeyHeld;      // Estado anterior de cada atalho do gamepad
         std::vector<int16_t>         samples;
         Config      config;
         bool        paused = false;
