@@ -4,12 +4,14 @@
 
 #include "core/system/NesSystem.h"
 #include "frontend-common/SdlAudioOutput.h"
+#include "frontend-common/SdlGamepadInput.h"
 
 namespace
 {
     constexpr double   NES_FPS      = 60.0988;     // NTSC
     constexpr uint32_t SAMPLE_RATE  = 44100;
     constexpr size_t   AUDIO_TARGET = 2048;        // ~2 quadros de som na fila
+    constexpr auto     INPUT_PERIOD = std::chrono::milliseconds(2);    // Leitura dos gamepads a até 500 Hz
 }
 
 EmuThread::EmuThread(QObject* parent)
@@ -61,8 +63,8 @@ void EmuThread::applyConfig(const Config& value)
 
 void EmuThread::setButtons(int port, uint8_t state)
 {
-    if (port >= 0 && port < int(controllers.size()))
-        controllers[port]->setButtons(state);
+    if (port >= 0 && port < int(keyboardButtons.size()))
+        keyboardButtons[port] = state;
 }
 
 void EmuThread::post(std::function<void()> command)
@@ -94,15 +96,39 @@ void EmuThread::idle(Clock::duration timeout)
 
 void EmuThread::run()
 {
+    // Os gamepads vivem nesta thread, que também usa o SDL para o áudio
+    gamepads = std::make_unique<SdlGamepadInput>();
+    if (!gamepads->open()) gamepads.reset();
+
     while (!quitRequested)
     {
         processCommands();
+        updateInput();
         if (system && !paused)
             emulate();
         else
             idle(std::chrono::milliseconds(50));
     }
     closeGame();
+    gamepads.reset();
+}
+
+// Única escrita nos controles: teclado (vindo da interface) + gamepad da mesma porta
+void EmuThread::updateInput()
+{
+    const auto now = Clock::now();
+    if (now - lastInputPoll < INPUT_PERIOD) return;
+    lastInputPoll = now;
+
+    if (gamepads)
+        for (const GamepadInput::Change& change : gamepads->poll())
+            emit gamepadChanged(change.slot, QString::fromStdString(change.name), change.connected);
+
+    for (size_t port = 0; port < controllers.size(); port++)
+    {
+        const uint8_t pad = gamepads ? gamepads->buttons(int(port)) : 0x00;
+        controllers[port]->setButtons(keyboardButtons[port] | pad);
+    }
 }
 
 void EmuThread::openGame(const QString& path)

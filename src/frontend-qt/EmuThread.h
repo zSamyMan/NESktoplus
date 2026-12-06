@@ -17,10 +17,11 @@
 #include "core/ppu/NesPalette.h"
 
 class AudioOutput;
+class GamepadInput;
 class NesSystem;
 
-// Thread de emulação: dona da NesSystem e da saída de áudio.
-// A interface só envia comandos (fila) e botões (atômicos); recebe quadros por sinal.
+// Thread de emulação: dona da NesSystem, da saída de áudio e dos gamepads.
+// A interface só envia comandos (fila) e teclas (atômicos); recebe quadros por sinal.
 class EmuThread : public QThread
 {
     Q_OBJECT
@@ -46,7 +47,7 @@ class EmuThread : public QThread
         void setPaused(bool paused);
         void setFastForward(bool enabled) { fastForward = enabled; wake.notify_one(); }
         void applyConfig(const Config& config);
-        void setButtons(int port, uint8_t state);
+        void setButtons(int port, uint8_t state);     // Botões vindos do teclado
 
     signals:
         void gameStarted(const QString& path);
@@ -55,6 +56,7 @@ class EmuThread : public QThread
         void frameReady(const QImage& frame);
         void pausedChanged(bool paused);
         void performanceUpdated(double fps, double speedPercent);
+        void gamepadChanged(int port, const QString& name, bool connected);
 
     protected:
         void run() override;
@@ -69,6 +71,7 @@ class EmuThread : public QThread
         void openGame(const QString& path);
         void closeGame();
         void updateAudioDevice();
+        void updateInput();
 
         void emulate();
         void runFrame(bool keepAudio, bool throttle);
@@ -81,17 +84,20 @@ class EmuThread : public QThread
         std::deque<std::function<void()>>  commands;
         std::atomic<bool>                  quitRequested{false};
         std::atomic<bool>                  fastForward{false};
+        std::array<std::atomic<uint8_t>, 2>                keyboardButtons{};
         std::array<std::shared_ptr<StandardController>, 2> controllers;
 
         // Estado da thread de emulação
         std::unique_ptr<NesSystem>   system;
         std::unique_ptr<AudioOutput> audio;
+        std::unique_ptr<GamepadInput> gamepads;
         std::vector<int16_t>         samples;
         Config      config;
         bool        paused = false;
         NesPalette  palette;
         std::array<QRgb, 512> colours{};
 
+        Clock::time_point lastInputPoll;
         Clock::time_point nextFrame;
         Clock::time_point lastPublish;
         Clock::time_point perfStart;

@@ -13,7 +13,7 @@ reach broad game compatibility or accuracy. For now, only games that use **Mappe
   instruction set), the **2C02 PPU** (background, sprites, scrolling, colour emphasis)
   and the **APU** (two pulse channels, triangle, noise and DMC).
 - iNES and NES 2.0 ROM loading, with validation of the file header.
-- Standard controller input from the keyboard.
+- Standard controller input from the keyboard and from gamepads (SDL2, hot-plug supported).
 - **Qt 6 desktop frontend**: game list and grid with covers, search, per-game
   properties, fast-forward, screenshots and settings for interface, graphics,
   audio, controls and hotkeys. Light and dark themes.
@@ -32,7 +32,12 @@ reach broad game compatibility or accuracy. For now, only games that use **Mappe
 | D-pad | Arrow keys | | Close game | F4 |
 | | | | Screenshot | F12 |
 
-All bindings can be changed under *Configurações → Controles / Teclas de Atalho*.
+All keyboard bindings can be changed under *Configurações → Controles / Teclas de Atalho*.
+
+**Gamepads** work alongside the keyboard: the first one connected drives port 1 and the
+second, port 2. Buttons follow their position on the pad: right face button = NES A,
+bottom = NES B (left and top repeat B and A), Back/Select = Select, Start = Start, and
+both the D-pad and the left stick move.
 
 ## Repository layout
 
@@ -46,7 +51,7 @@ src/
 │   ├── apu/              Apu, the five sound channels, frame counter, audio buffer
 │   ├── cartridge/        CartridgePort (iNES loader) and mappers
 │   └── input/            InputDevice interface and StandardController
-├── frontend-common/      Code shared by the frontends: game list, SDL2 audio output
+├── frontend-common/      Code shared by the frontends: game list, SDL2 audio and gamepads
 ├── frontend-qt/          Main Qt 6 frontend (nesktop-qt) and its resources (icons)
 └── frontend-pge/         Debug frontend built on olcPixelGameEngine (nesktop)
 third_party/olc/          olcPixelGameEngine (single header, used only by the debug frontend)

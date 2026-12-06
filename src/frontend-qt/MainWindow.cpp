@@ -266,6 +266,7 @@ void MainWindow::connectEmulation()
     connect(emu, &EmuThread::startFailed,        this, &MainWindow::onStartFailed);
     connect(emu, &EmuThread::pausedChanged,      this, &MainWindow::onPausedChanged);
     connect(emu, &EmuThread::performanceUpdated, this, &MainWindow::onPerformance);
+    connect(emu, &EmuThread::gamepadChanged,     this, &MainWindow::onGamepadChanged);
     connect(emu, &EmuThread::frameReady,         display, &DisplayWidget::setFrame);
 }
 
@@ -608,6 +609,17 @@ void MainWindow::onPerformance(double fps, double speedPercent)
 {
     display->setPerformance(fps, speedPercent);
     statusRight->setText(QString("FPS: %1 | Velocidade: %2%").arg(fps, 0, 'f', 1).arg(int(speedPercent + 0.5)));
+}
+
+void MainWindow::onGamepadChanged(int port, const QString& name, bool connected)
+{
+    QString text = connected ? QString("Controle %1 conectado: %2").arg(port + 1).arg(name)
+                             : QString("Controle %1 desconectado: %2").arg(port + 1).arg(name);
+    if (connected && port == 1 && !settings.values().controllers.port2Enabled)
+        text += " (porta 2 desativada nas configurações)";
+
+    if (running) display->showMessage(text);
+    else         statusBar()->showMessage(text, 5000);
 }
 
 void MainWindow::updateActions()

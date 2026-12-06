@@ -362,7 +362,9 @@ ControllerSettingsPage::ControllerSettingsPage(QWidget* parent)
 
     auto* layout = pageLayout(this);
     layout->addWidget(hint("Controle padrão do NES. Clique em um botão e pressione a tecla desejada "
-                           "(Delete remove a associação)."));
+                           "(Delete remove a associação). Gamepads são usados automaticamente, junto "
+                           "com o teclado: o primeiro conectado vai para a porta 1 e o segundo, para a "
+                           "porta 2."));
     layout->addWidget(tabs);
     layout->addStretch();
 }

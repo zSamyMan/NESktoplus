@@ -72,6 +72,7 @@ class MainWindow : public QMainWindow
         void onStartFailed(const QString& path, const QString& error);
         void onPausedChanged(bool paused);
         void onPerformance(double fps, double speedPercent);
+        void onGamepadChanged(int port, const QString& name, bool connected);
 
         void updateActions();
         void updateStatus();
